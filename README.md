@@ -1,6 +1,6 @@
 # TheLogi
 
-[English Version](./docs/README.en.md)
+[English Version](./README.en.md)
 
 ---
 
