@@ -1,5 +1,9 @@
 # TheLogi
 
+[English Version](./docs/README.en.md)
+
+---
+
 一、本仓库是用于存放本人正在研究与开发的软件“逻辑与你”的Github仓库；  
 二、项目目前处于Alpha版本立项与理论路径研究阶段；  
 三、项目的版本分为：Alpha、Beta v1、Beta v2、Release（Community Edition）。  
