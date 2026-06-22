@@ -1,3 +1,9 @@
+# TheLogi
+
+[中文版](./README.md)
+
+---
+
 1. This repository is used to host the GitHub repo for "The Logi" — a software currently under my research and development.
 
 2. The project is currently in the **Alpha** phase, focused on project establishment and theoretical pathway research.
