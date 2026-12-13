@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>链检 ChainCheck</title>
+<style>
+  :root {
+    --bg: #121317;
+    --panel: #1b1d24;
+    --panel-2: #22252e;
+    --line: #2e323d;
+    --fg: #e9e9ec;
+    --dim: #9a9daa;
+    --hard: #ff5c5c;
+    --mid: #f0a43c;
+    --weak: #7f9cf5;
+    --ok: #3ddc97;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--fg); }
+  body {
+    font: 16px/1.6 -apple-system, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+    padding: max(12px, env(safe-area-inset-top)) 12px calc(24px + env(safe-area-inset-bottom));
+  }
+  header { display: flex; align-items: baseline; gap: 8px; margin: 4px 2px 14px; }
+  header h1 { font-size: 20px; margin: 0; letter-spacing: .5px; }
+  header .tag { font-size: 12px; color: var(--dim); border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; }
+  header .ver { margin-left: auto; font-size: 11px; color: var(--dim); }
+
+  .panel, details.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin-bottom: 12px; }
+  details.panel > summary { font-size: 14px; font-weight: 600; cursor: pointer; list-style: none; margin: -2px 0; }
+  details.panel > summary::-webkit-details-marker { display: none; }
+  details.panel > summary::after { content: "›"; float: right; color: var(--dim); transform: rotate(90deg); transition: transform .15s; }
+  details.panel[open] > summary::after { transform: rotate(-90deg); }
+  details.panel > summary + * { margin-top: 12px; }
+
+  label { display: block; font-size: 13px; color: var(--dim); margin: 2px 0 6px; }
+  label b { color: var(--fg); font-weight: 600; font-size: 13px; }
+  textarea, input[type=text], input[type=url], input[type=password], select {
+    width: 100%; background: var(--panel-2); color: var(--fg); border: 1px solid var(--line);
+    border-radius: 10px; padding: 10px; font: 14px/1.5 inherit; margin-bottom: 10px;
+  }
+  textarea { font: 13px/1.55 ui-monospace, "SF Mono", Menlo, monospace; resize: vertical; }
+  textarea:focus, input:focus, select:focus { outline: none; border-color: #4a5170; }
+  #text { min-height: 110px; }
+  #ir { min-height: 90px; }
+  .field-grid { display: grid; grid-template-columns: 1fr; gap: 0; }
+  .hint { font-size: 11.5px; color: var(--dim); margin: -4px 0 10px; line-height: 1.5; }
+  .hint.warn { color: var(--mid); }
+
+  .row { display: flex; flex-wrap: wrap; gap: 8px; }
+  button, select {
+    font: 15px/1 inherit; color: var(--fg); background: var(--panel-2);
+    border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; flex: 1 1 auto; min-height: 46px;
+  }
+  button { min-width: 0; }
+  button.primary { background: #e9e9ec; color: #14151a; font-weight: 700; border-color: transparent; }
+  button:active { transform: scale(.985); }
+  button[disabled] { opacity: .55; }
+  button.wide { flex: 1 1 100%; }
+  .filerow { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .filerow button { flex: 0 0 auto; }
+  .count { font-size: 12px; color: var(--dim); margin-left: auto; }
+
+  .summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 6px; text-align: center; }
+  .stat b { display: block; font-size: 22px; line-height: 1.2; }
+  .stat span { font-size: 11px; color: var(--dim); }
+  .stat.hard b { color: var(--hard); }
+  .stat.mid b { color: var(--mid); }
+  .stat.weak b { color: var(--weak); }
+
+  .card { background: var(--panel); border: 1px solid var(--line); border-left-width: 3px; border-radius: 12px; padding: 12px; margin-bottom: 10px; }
+  .card.sev1 { border-left-color: var(--hard); }
+  .card.sev2 { border-left-color: var(--mid); }
+  .card.sev3 { border-left-color: var(--weak); }
+  .card header { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 6px; }
+  .card h3 { margin: 0; font-size: 15px; line-height: 1.45; }
+  .badge { flex: none; font-size: 10px; padding: 2px 7px; border-radius: 999px; margin-top: 2px; border: 1px solid currentColor; }
+  .src { flex: none; font-size: 10px; padding: 2px 6px; border-radius: 999px; margin-top: 2px; color: var(--muted); border: 1px dashed currentColor; }
+  .sev1 .badge { color: var(--hard); }
+  .sev2 .badge { color: var(--mid); }
+  .sev3 .badge { color: var(--weak); }
+  .detail { margin: 4px 0 10px; font-size: 14px; color: #cfd2dc; }
+  ul.ev { list-style: none; margin: 0 0 10px; padding: 0; }
+  ul.ev li { background: var(--panel-2); border-radius: 8px; padding: 8px 10px; margin-bottom: 6px; }
+  ul.ev .q { display: block; font-size: 13px; color: #dfe2ea; }
+  ul.ev .meta { display: block; font-size: 11px; color: var(--dim); margin-top: 3px; font-family: ui-monospace, monospace; }
+  .sugg { margin: 0; font-size: 13px; color: #b9bdcb; }
+  .sugg b { color: var(--ok); font-weight: 600; margin-right: 4px; }
+
+  .ok { color: var(--ok); font-size: 14px; }
+  .note { color: var(--mid); font-size: 12px; margin: 0 0 10px; }
+  .err { background: #3a1d1d; border: 1px solid #7a2d2d; color: #ffb4b4; border-radius: 10px; padding: 12px; font-size: 13px; white-space: pre-wrap; word-break: break-word; }
+  .working { color: var(--dim); font-size: 14px; padding: 18px 0; text-align: center; }
+  .working::after { content: ""; display: inline-block; width: 1em; text-align: left; animation: dots 1.2s steps(4, end) infinite; }
+  @keyframes dots { 0% { content: ""; } 25% { content: "·"; } 50% { content: "··"; } 75% { content: "···"; } }
+  pre.help { white-space: pre-wrap; font-size: 12px; color: #b9bdcb; background: var(--panel-2); padding: 10px; border-radius: 8px; max-height: 220px; overflow: auto; }
+  pre.log { max-height: 260px; font-family: ui-monospace, monospace; font-size: 11px; line-height: 1.6; }
+  .log-count { color: var(--hard); font-weight: 600; }
+
+  footer { text-align: center; color: var(--dim); font-size: 11px; margin-top: 18px; line-height: 1.7; }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #e9e9ec; color: #14151a; padding: 9px 16px; border-radius: 999px; font-size: 13px; font-weight: 600; opacity: 0; transition: opacity .18s; pointer-events: none; max-width: 88vw; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<header>
+  <h1>链检</h1>
+  <span class="tag">alpha · 本地内核</span>
+  <span class="ver" id="ver"></span>
+</header>
+
+<details class="panel" id="aiPanel">
+  <summary>AI 设置（自带服务商与 Key）</summary>
+  <div class="field-grid">
+    <label>服务商</label>
+    <select id="provider">
+      <option value="">选择预设…</option>
+      <option value="deepseek" data-base="https://api.deepseek.com/v1" data-model="deepseek-chat">DeepSeek</option>
+      <option value="openai" data-base="https://api.openai.com/v1" data-model="gpt-4o-mini">OpenAI</option>
+      <option value="dashscope" data-base="https://dashscope.aliyuncs.com/compatible-mode/v1" data-model="qwen-plus">阿里百炼</option>
+      <option value="moonshot" data-base="https://api.moonshot.cn/v1" data-model="moonshot-v1-32k">Moonshot</option>
+      <option value="zhipu" data-base="https://open.bigmodel.cn/api/paas/v4" data-model="glm-4-flash">智谱</option>
+      <option value="openrouter" data-base="https://openrouter.ai/api/v1" data-model="">OpenRouter</option>
+      <option value="custom">其他 / 自建</option>
+    </select>
+
+    <label>接口地址（OpenAI 兼容，末尾到 /v1 即可）</label>
+    <input type="url" id="baseUrl" placeholder="https://api.deepseek.com/v1" autocomplete="off" spellcheck="false">
+
+    <label>模型</label>
+    <input type="text" id="model" placeholder="deepseek-chat" autocomplete="off" spellcheck="false">
+
+    <label>API Key</label>
+    <input type="password" id="apiKey" placeholder="sk-..." autocomplete="off" spellcheck="false">
+
+    <div class="row">
+      <button id="saveCfg">保存设置</button>
+      <button id="clearKey">清除 Key</button>
+    </div>
+    <p class="hint">Key 只存在这台手机的本地存储里，请求时直连你填的服务商。原文会发给该服务商，不经过其他地方。</p>
+  </div>
+</details>
+
+<section class="panel">
+  <label><b>原文</b></label>
+  <div class="filerow">
+    <button id="pickFile">选择文件</button>
+    <input type="file" id="file" hidden>
+    <span class="count" id="count">0 字</span>
+  </div>
+  <textarea id="text" placeholder="贴进要检查的章节，或点上方选择文件（.txt / .md）"></textarea>
+  <p class="hint">支持 .txt / .md / .markdown。选择器里看不到 .md 时，在文件管理器里把它改名成 .txt 即可。</p>
+
+  <button id="ai" class="primary wide">AI 抽取并检查</button>
+  <p class="hint" id="aiHint">会把这篇文章和抽取提示词一起发给你配置的模型，拿回中间语言后在本地判定。超过 6000 字建议分章。</p>
+</section>
+
+<details class="panel" id="irPanel">
+  <summary>中间语言 IR（可手动粘贴 / 微调）</summary>
+  <textarea id="ir" placeholder="AI 生成的 chain-ir/0.1 JSON 会出现在这里，也可以自己贴"></textarea>
+  <div class="row">
+    <button id="run">只用内核检查</button>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <select id="samples"><option value="">载入示例…</option></select>
+    <button id="copy">复制提示词</button>
+    <button id="clear">清空</button>
+  </div>
+</details>
+
+<section id="out"></section>
+
+<details class="panel" id="logPanel">
+  <summary>运行日志 <span id="logCount"></span></summary>
+  <pre class="help log" id="logView">（还没有日志）</pre>
+  <div class="row">
+    <button id="logCopy">复制</button>
+    <button id="logShare">分享到…</button>
+    <button id="logClear">清空</button>
+  </div>
+  <p class="hint">小范围测试时，出问题就点「分享到…」把整段发我。日志只在这台手机上，不含 API Key。</p>
+</details>
+
+<details class="panel">
+  <summary>查看抽取提示词</summary>
+  <pre class="help" id="promptText"></pre>
+</details>
+
+<footer>
+  chaincheck <span id="ver2"></span><br>
+  内核与报告在本机运行 · 原文只发往你指定的服务商
+</footer>
+<div class="toast" id="toast">已复制</div>
+
+<script>
+/*__KERNEL__*/
+</script>
+<script>
+(function () {
+  'use strict';
+  var CC = window.ChainKernel;
+  var CASES = [];
+  var PROMPT = '';
+  /*__DATA__*/
+
+  var $ = function (id) { return document.getElementById(id); };
+  var out = $('out');
+
+  /* ---------- 日志：本机留存，出问题一键分享 ---------- */
+
+  var LOG = (function () {
+    var KEY = 'chaincheck.log.v1';
+    var MAX = 400;
+    var items = [];
+    try {
+      var saved = JSON.parse(localStorage.getItem(KEY) || '[]');
+      if (Array.isArray(saved)) items = saved;
+    } catch (e) { items = []; }
+
+    function pad(n) { return n < 10 ? '0' + n : String(n); }
+
+    function stamp() {
+      var d = new Date();
+      return pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' +
+        pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+    }
+
+    function persist() {
+      try { localStorage.setItem(KEY, JSON.stringify(items.slice(-MAX))); } catch (e) { /* 存不下就丢，不影响使用 */ }
+    }
+
+    function updateBadge() {
+      var el = $('logCount');
+      if (!el) return;
+      var errs = items.filter(function (r) { return r.level === 'error'; }).length;
+      el.textContent = errs ? '（错误 ' + errs + '）' : '（' + items.length + ' 条）';
+      el.className = errs ? 'log-count' : '';
+    }
+
+    function render() {
+      var el = $('logView');
+      if (!el) return;
+      var tail = items.slice(-200);
+      el.textContent = tail.length
+        ? tail.map(function (r) {
+            var line = '[' + r.t + '] ' + r.level + ' ' + r.msg;
+            if (r.extra) {
+              line += '\n    ' + r.extra.split('\n').slice(0, 6).join('\n    ');
+            }
+            return line;
+          }).join('\n')
+        : '（还没有日志）';
+      updateBadge();
+    }
+
+    function add(level, msg, extra) {
+      var rec = { t: stamp(), level: level, msg: String(msg).slice(0, 1500) };
+      if (extra) rec.extra = String(extra).slice(0, 3000);
+      items.push(rec);
+      if (items.length > MAX) items = items.slice(-MAX);
+      persist();
+      render();
+    }
+
+    return {
+      info: function (msg, extra) { add('info', msg, extra); },
+      warn: function (msg, extra) { add('warn', msg, extra); },
+      error: function (msg, extra) { add('error', msg, extra); },
+      render: render,
+      text: function () {
+        return items.map(function (r) {
+          return '[' + r.t + '] ' + r.level.toUpperCase() + ' ' + r.msg + (r.extra ? '\n    ' + r.extra : '');
+        }).join('\n');
+      },
+      clear: function () {
+        items = [];
+        persist();
+        render();
+      }
+    };
+  })();
+
+  window.addEventListener('error', function (e) {
+    LOG.error('脚本错误：' + (e.message || '未知'),
+      (e.filename || '') + ':' + (e.lineno || '') + (e.error && e.error.stack ? '\n' + e.error.stack : ''));
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    var r = e.reason;
+    LOG.error('未处理的 Promise：' + ((r && r.message) || r), (r && r.stack) || '');
+  });
+  (function () {
+    var orig = console.error.bind(console);
+    console.error = function () {
+      try { LOG.error(Array.prototype.map.call(arguments, String).join(' ')); } catch (e) { /* 忽略 */ }
+      orig.apply(console, arguments);
+    };
+  })();
+
+  $('ver').textContent = 'v' + CC.VERSION;
+  $('ver2').textContent = 'v' + CC.VERSION;
+  $('promptText').textContent = PROMPT;
+
+  CASES.forEach(function (c) {
+    var o = document.createElement('option');
+    o.value = c.id;
+    o.textContent = c.name;
+    $('samples').appendChild(o);
+  });
+
+  function toast(msg) {
+    var t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(t._h);
+    t._h = setTimeout(function () { t.classList.remove('show'); }, 1600);
+  }
+
+  function showError(msg) {
+    LOG.error(msg);
+    out.innerHTML = '<div class="err">' + CC.esc(msg) + '</div>';
+  }
+
+  /* ---------- 配置 ---------- */
+
+  function readCfg() {
+    return {
+      baseUrl: ($('baseUrl').value || '').trim().replace(/\/+$/, ''),
+      model: ($('model').value || '').trim(),
+      key: ($('apiKey').value || '').trim(),
+    };
+  }
+
+  function saveCfg(silent) {
+    var cfg = readCfg();
+    try {
+      localStorage.setItem('chaincheck.ai', JSON.stringify(cfg));
+    } catch (e) { /* 隐私模式忽略 */ }
+    if (cfg.baseUrl || cfg.model) LOG.info('AI 设置已保存', cfg.baseUrl + ' · ' + cfg.model);
+    if (!silent) toast(cfg.key ? '设置已保存' : '已保存（还没有 Key）');
+  }
+
+  function loadCfg() {
+    try {
+      var raw = localStorage.getItem('chaincheck.ai');
+      if (!raw) return false;
+      var cfg = JSON.parse(raw);
+      $('baseUrl').value = cfg.baseUrl || '';
+      $('model').value = cfg.model || '';
+      $('apiKey').value = cfg.key || '';
+      return !!cfg.key;
+    } catch (e) { return false; }
+  }
+
+  $('provider').addEventListener('change', function () {
+    var o = this.selectedOptions[0];
+    if (!o || !o.dataset.base) return;
+    $('baseUrl').value = o.dataset.base;
+    $('model').value = o.dataset.model || '';
+    $('provider').value = '';
+    saveCfg(true);
+  });
+
+  $('saveCfg').addEventListener('click', function () {
+    var panel = $('aiPanel');
+    saveCfg();
+    if (panel) panel.open = false;
+  });
+
+  $('clearKey').addEventListener('click', function () {
+    $('apiKey').value = '';
+    localStorage.removeItem('chaincheck.ai');
+    toast('Key 已清除');
+  });
+
+  /* ---------- 文本 ---------- */
+
+  function countChars() {
+    var n = $('text').value.length;
+    $('count').textContent = n + ' 字';
+    $('aiHint').className = 'hint' + (n > 6000 ? ' warn' : '');
+    if (n > 6000) {
+      $('aiHint').textContent = '这篇 ' + n + ' 字，可能超出模型上下文，建议分章送检。';
+    } else {
+      $('aiHint').textContent = '会把这篇文章和抽取提示词一起发给你配置的模型，拿回中间语言后在本地判定。';
+    }
+  }
+
+  /* 粗判二进制：替换字符或 NUL 太多就不是文本。PDF / Word / 图片都会被拦下。 */
+  function isBinary(text) {
+    if (!text) return true;
+    var n = Math.min(text.length, 4000);
+    var bad = 0;
+    for (var i = 0; i < n; i += 1) {
+      var c = text.charCodeAt(i);
+      if (c === 0xFFFD || c === 0) bad += 1;
+    }
+    return bad / n > 0.02;
+  }
+
+  /* 中文 txt 常见 GBK 编码：先按 UTF-8 读，出现替换字符再用 GBK 重试。 */
+  function decode(buf) {
+    var utf8 = new TextDecoder('utf-8').decode(buf);
+    if (utf8.indexOf('\uFFFD') === -1) return utf8;
+    try {
+      return new TextDecoder('gbk').decode(buf);
+    } catch (e) {
+      return utf8;
+    }
+  }
+
+  $('pickFile').addEventListener('click', function () { $('file').click(); });
+
+  $('file').addEventListener('change', function () {
+    var f = this.files && this.files[0];
+    this.value = '';
+    if (!f) return;
+    if (f.size > 2 * 1024 * 1024) {
+      showError('文件太大（' + (f.size / 1048576).toFixed(1) + ' MB），请换一个纯文本文件。');
+      return;
+    }
+    var reader = new FileReader();
+    reader.onload = function () {
+      var content = decode(reader.result);
+      if (isBinary(content)) {
+        LOG.warn('拦截非文本文件 ' + f.name, (f.type || '未知类型') + ' · ' + f.size + ' 字节');
+        showError('「' + f.name + '」看起来不是纯文本（PDF / Word / 图片？）。\n\n' +
+          '请先用编辑器导出成 .txt 或 .md 再选，或直接把正文粘贴进来。');
+        return;
+      }
+      $('text').value = content;
+      countChars();
+      save();
+      LOG.info('载入文件 ' + f.name, (f.type || '未知类型') + ' · ' + f.size + ' 字节 · ' + content.length + ' 字');
+      toast('已载入 ' + f.name);
+    };
+    reader.onerror = function () { showError('读文件失败：' + (reader.error && reader.error.message)); };
+    reader.readAsArrayBuffer(f);
+  });
+
+  /* ---------- 调用 AI ---------- */
+
+  function parseIR(content) {
+    var s = String(content).trim()
+      .replace(/^```(?:json)?/i, '')
+      .replace(/```$/, '')
+      .trim();
+    var a = s.indexOf('{');
+    var b = s.lastIndexOf('}');
+    if (a === -1 || b === -1 || b <= a) throw new Error('模型没有返回 JSON，实际返回：\n' + s.slice(0, 300));
+    return JSON.parse(s.slice(a, b + 1));
+  }
+
+  function extractWithAI(text) {
+    var cfg = readCfg();
+    if (!cfg.baseUrl || !cfg.model || !cfg.key) {
+      LOG.warn('AI 未配置');
+      return Promise.reject(new Error('还没配置 AI：先在上面填好服务商、接口地址、模型和 Key。'));
+    }
+    var started = Date.now();
+    LOG.info('AI 请求', 'POST ' + cfg.baseUrl + '/chat/completions · model=' + cfg.model + ' · 输入 ' + text.length + ' 字');
+    var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 180000);
+    var body = {
+      model: cfg.model,
+      temperature: 0,
+      messages: [
+        { role: 'system', content: PROMPT },
+        { role: 'user', content: text },
+      ],
+    };
+    return fetch(cfg.baseUrl + '/chat/completions', {
+      method: 'POST',
+      signal: ctrl ? ctrl.signal : undefined,
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cfg.key },
+      body: JSON.stringify(body),
+    }).then(function (res) {
+      return res.text().then(function (t) {
+        LOG.info('AI 响应', res.status + ' · ' + (Date.now() - started) + 'ms · ' + t.length + ' 字节');
+        if (!res.ok) throw new Error('接口返回 ' + res.status + '：\n' + t.slice(0, 400));
+        var data;
+        try { data = JSON.parse(t); } catch (e) {
+          throw new Error('接口返回的不是 JSON：\n' + t.slice(0, 300));
+        }
+        var msg = data.choices && data.choices[0] && data.choices[0].message;
+        if (!msg || typeof msg.content !== 'string') {
+          throw new Error('返回里没有 choices[0].message.content：\n' + t.slice(0, 300));
+        }
+        return msg.content;
+      });
+    }).then(function (content) {
+      var ir = parseIR(content);
+      LOG.info('AI 解析成功', ir && ir.nodes ? ir.nodes.length + ' 个节点' : '没有节点');
+      return ir;
+    }).catch(function (e) {
+      LOG.error('AI 调用失败', e && e.message ? e.message : String(e));
+      if (e.name === 'AbortError') throw new Error('请求超时（180 秒）。模型可能太慢，或网络不通。');
+      var msg = String((e && e.message) || e);
+      if (e instanceof TypeError || msg.indexOf('Failed to fetch') !== -1 || msg.indexOf('NetworkError') !== -1) {
+        throw new Error('请求没发出去。依次检查：\n' +
+          '1. 手机能不能上网；\n' +
+          '2. 接口地址是否写对（当前：' + cfg.baseUrl + '），要 OpenAl 兼容的 /v1 地址；\n' +
+          '3. 服务商是否允许应用直连（少数网关只允许服务端调用）。\n\n' +
+          '原始错误：' + msg);
+      }
+      throw e;
+    }).finally(function () {
+      clearTimeout(timer);
+    });
+  }
+
+  function runWith(ir) {
+    var text = $('text').value.trim();
+    if (text) ir.doc = Object.assign({}, ir.doc || {}, { text: text });
+    var res;
+    try {
+      res = CC.run(ir);
+    } catch (e) {
+      throw e;
+    }
+    var html = CC.toHTML(res);
+    if (res.dropped.length) {
+      var items = res.dropped.slice(0, 12).map(function (d) {
+        return '<li><span class="q">' + CC.esc(d.message) + '</span></li>';
+      }).join('');
+      html += '<details><summary>被拒收的 ' + res.dropped.length + ' 个节点</summary><ul class="ev">' + items + '</ul></details>';
+    }
+    LOG.info('内核判定', res.conflicts.length + ' 处冲突 · ' + res.stats.nodes + ' 个节点 · 拒收 ' + res.dropped.length);
+    out.innerHTML = html;
+  }
+
+  $('ai').addEventListener('click', function () {
+    var btn = this;
+    var text = $('text').value.trim();
+    if (!text) {
+      showError('先贴原文或选择一个文件。');
+      $('text').focus();
+      return;
+    }
+    if (text.length > 20000) {
+      showError('超过 2 万字，请分章送检：一次一章，效果最好。');
+      return;
+    }
+    btn.disabled = true;
+    btn.textContent = 'AI 抽取中…';
+    out.innerHTML = '<div class="working">正在请模型抽取中间语言，通常需要 10–40 秒</div>';
+    extractWithAI(text).then(function (ir) {
+      $('ir').value = JSON.stringify(ir, null, 2);
+      $('irPanel').open = true;
+      runWith(ir);
+      save();
+      toast('抽取完成，已在本地判定');
+      if (out.scrollIntoView) out.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }).catch(function (e) {
+      showError(e.message || String(e));
+    }).finally(function () {
+      btn.disabled = false;
+      btn.textContent = 'AI 抽取并检查';
+    });
+  });
+
+  $('run').addEventListener('click', function () {
+    var raw = $('ir').value.trim();
+    if (!raw) return showError('还没有 IR。点上面的「AI 抽取并检查」，或手动粘贴 JSON。');
+    var ir;
+    try {
+      ir = JSON.parse(raw);
+    } catch (e) {
+      return showError('JSON 解析失败：' + e.message + '\n\n常见原因：AI 输出里带了说明文字，只保留最外层大括号里的内容。');
+    }
+    try {
+      runWith(ir);
+    } catch (e) {
+      return showError(e.message);
+    }
+    save();
+  });
+
+  $('samples').addEventListener('change', function () {
+    var id = this.value;
+    this.value = '';
+    if (!id) return;
+    var c = CASES.filter(function (x) { return x.id === id; })[0];
+    if (!c) return;
+    $('text').value = c.text;
+    $('ir').value = JSON.stringify(c.ir, null, 2);
+    countChars();
+    try { runWith(JSON.parse($('ir').value)); } catch (e) { showError(e.message); }
+  });
+
+  function copyText(text, okMsg) {
+    var done = function () { toast(okMsg); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, fallback);
+    } else {
+      fallback();
+    }
+    function fallback() {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); done(); } catch (e) { toast('复制失败，请手动全选'); }
+      document.body.removeChild(ta);
+    }
+  }
+
+  $('copy').addEventListener('click', function () { copyText(PROMPT, '提示词已复制'); });
+
+  $('clear').addEventListener('click', function () {
+    $('text').value = '';
+    $('ir').value = '';
+    out.innerHTML = '';
+    countChars();
+    save();
+  });
+
+  function save() {
+    try {
+      localStorage.setItem('chaincheck.text', $('text').value);
+      localStorage.setItem('chaincheck.ir', $('ir').value);
+    } catch (e) { /* 隐私模式下忽略 */ }
+  }
+
+  function restore() {
+    try {
+      var t = localStorage.getItem('chaincheck.text');
+      var i = localStorage.getItem('chaincheck.ir');
+      if (t) $('text').value = t;
+      if (i) $('ir').value = i;
+    } catch (e) { /* 忽略 */ }
+  }
+
+  $('text').addEventListener('input', function () { countChars(); save(); });
+  $('ir').addEventListener('input', save);
+
+  $('logCopy').addEventListener('click', function () { copyText(LOG.text(), '日志已复制'); });
+  $('logShare').addEventListener('click', function () {
+    var text = LOG.text();
+    if (window.ChainBridge && window.ChainBridge.share) {
+      try { window.ChainBridge.share(text); return; } catch (e) { LOG.warn('原生分享不可用', e.message); }
+    }
+    copyText(text, '日志已复制（这台设备没有分享通道）');
+  });
+  $('logClear').addEventListener('click', function () { LOG.clear(); toast('日志已清空'); });
+
+  restore();
+  countChars();
+
+  LOG.info('启动 chaincheck v' + CC.VERSION);
+  LOG.info('浏览器 ' + navigator.userAgent);
+  if (window.ChainBridge) {
+    try { LOG.info('原生 ' + window.ChainBridge.info()); } catch (e) { LOG.warn('原生桥不可用', e.message); }
+    try {
+      var crash = window.ChainBridge.takeCrash();
+      if (crash) LOG.error('上次运行原生崩溃', crash);
+    } catch (e) { /* 忽略 */ }
+  } else {
+    LOG.info('浏览器模式：无原生桥，日志用「复制」');
+  }
+
+  var hasKey = loadCfg();
+  if (!hasKey) $('aiPanel').open = true;
+})();
+</script>
+</body>
+</html>

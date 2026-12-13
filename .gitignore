@@ -1,0 +1,15 @@
+# 依赖与构建产物不入库
+node_modules/
+dist/
+android/build/
+*.apk
+
+# 签名文件由 android/build.sh 自动生成
+android/debug.keystore
+
+# 运行期产物
+*.log
+last_crash.txt
+
+.DS_Store
+Thumbs.db

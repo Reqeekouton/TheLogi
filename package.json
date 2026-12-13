@@ -1,0 +1,23 @@
+{
+  "name": "chaincheck",
+  "version": "0.4.0-alpha",
+  "private": true,
+  "description": "长文设定一致性检测：AI 出中间语言，内核出判定",
+  "main": "kernel/index.js",
+  "scripts": {
+    "check": "node cli.js",
+    "test": "node test/contract.js && node cli.js --eval test/corpus.json",
+    "verify": "node test/z3.js",
+    "test:ui": "node test/ui.js",
+    "all": "node test/contract.js && node cli.js --eval test/corpus.json && node test/z3.js && node test/ui.js",
+    "build": "node build.js",
+    "apk": "bash android/build.sh",
+    "test:contract": "node test/contract.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "jsdom": "^31.2.0"
+  }
+}

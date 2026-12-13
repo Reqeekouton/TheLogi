@@ -1,0 +1,839 @@
+[
+  {
+    "id": "case-01",
+    "name": "宗门身份与入门年限",
+    "text": "林昭今年二十六岁，是青崖派的三弟子。\n他十二岁入门，至今已有十四年。\n青崖派收徒极严，入门者须先断俗缘。\n林昭如今已是听雪楼的客卿。\n听雪楼与青崖派素来不睦，两派弟子从无往来。\n算下来，他入门不过十年。",
+    "ir": {
+      "ir": "chain-ir/0.1",
+      "doc": {
+        "title": "山中旧事"
+      },
+      "terms": [
+        {
+          "id": "t1",
+          "name": "林昭",
+          "exclusive": [
+            "age",
+            "sect",
+            "years_since_entry"
+          ]
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "kind": "attr",
+          "quote": "林昭今年二十六岁",
+          "subject": "t1",
+          "predicate": "age",
+          "value": 26,
+          "unit": "岁"
+        },
+        {
+          "id": "n2",
+          "kind": "attr",
+          "quote": "是青崖派的三弟子",
+          "subject": "t1",
+          "predicate": "sect",
+          "value": "青崖派"
+        },
+        {
+          "id": "n3",
+          "kind": "attr",
+          "quote": "已是听雪楼的客卿",
+          "subject": "t1",
+          "predicate": "sect",
+          "value": "听雪楼"
+        },
+        {
+          "id": "n4",
+          "kind": "attr",
+          "quote": "至今已有十四年",
+          "subject": "t1",
+          "predicate": "years_since_entry",
+          "value": 14,
+          "unit": "年"
+        },
+        {
+          "id": "n5",
+          "kind": "attr",
+          "quote": "入门不过十年",
+          "subject": "t1",
+          "predicate": "years_since_entry",
+          "value": 10,
+          "unit": "年"
+        },
+        {
+          "id": "n6",
+          "kind": "event",
+          "quote": "他十二岁入门",
+          "ref": "入门"
+        }
+      ],
+      "edges": [],
+      "rules": []
+    },
+    "expected": [
+      {
+        "type": "attr_conflict",
+        "nodes": [
+          "n2",
+          "n3"
+        ]
+      },
+      {
+        "type": "attr_conflict",
+        "nodes": [
+          "n4",
+          "n5"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "case-02",
+    "name": "下山与回山",
+    "text": "那日清早，林昭先下了山。\n他在山下的渡口等了一整夜。\n第二日，他才回到山门，向师尊请罪。\n师尊没有开门，只说你既已下山，便不必再上来了。\n下山之后，他才第一次踏进山门。",
+    "ir": {
+      "ir": "chain-ir/0.1",
+      "doc": {
+        "title": "下山"
+      },
+      "terms": [
+        {
+          "id": "t1",
+          "name": "林昭",
+          "exclusive": []
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "kind": "event",
+          "quote": "林昭先下了山",
+          "ref": "下山"
+        },
+        {
+          "id": "n2",
+          "kind": "event",
+          "quote": "第二日，他才回到山门",
+          "ref": "回山门"
+        },
+        {
+          "id": "n3",
+          "kind": "event",
+          "quote": "他在山下的渡口等了一整夜",
+          "ref": "等渡口"
+        },
+        {
+          "id": "n4",
+          "kind": "event",
+          "quote": "他才第一次踏进山门",
+          "ref": "再入山门"
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n3",
+          "rel": "before"
+        },
+        {
+          "from": "n3",
+          "to": "n2",
+          "rel": "before"
+        },
+        {
+          "from": "n2",
+          "to": "n4",
+          "rel": "before"
+        },
+        {
+          "from": "n4",
+          "to": "n1",
+          "rel": "before"
+        }
+      ],
+      "rules": []
+    },
+    "expected": [
+      {
+        "type": "before_cycle",
+        "nodes": [
+          "n1",
+          "n2",
+          "n3",
+          "n4"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "case-03",
+    "name": "血契与火",
+    "text": "青崖派的血契，一旦立下，便不畏火。\n林昭身上有血契。这一点他自己也承认。\n可那夜山火起时，他抱着头缩在墙角，被燎得满身是伤。\n师尊后来问起，他只说是火势太猛，没提血契的事。",
+    "ir": {
+      "ir": "chain-ir/0.1",
+      "doc": {
+        "title": "血契"
+      },
+      "terms": [
+        {
+          "id": "t1",
+          "name": "林昭",
+          "exclusive": [
+            "has_bloodpact",
+            "fears_fire"
+          ]
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "kind": "attr",
+          "quote": "林昭身上有血契",
+          "subject": "t1",
+          "predicate": "has_bloodpact",
+          "value": true
+        },
+        {
+          "id": "n2",
+          "kind": "attr",
+          "quote": "便不畏火",
+          "subject": "t1",
+          "predicate": "fears_fire",
+          "value": false
+        },
+        {
+          "id": "n3",
+          "kind": "neg",
+          "quote": "被燎得满身是伤",
+          "target": "n2"
+        }
+      ],
+      "edges": [],
+      "rules": [
+        {
+          "id": "r1",
+          "if": [
+            "n1"
+          ],
+          "then": [
+            "n2"
+          ]
+        }
+      ]
+    },
+    "expected": [
+      {
+        "type": "rule_violation",
+        "nodes": [
+          "n1",
+          "n2",
+          "n3"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "case-04",
+    "name": "师父的说法",
+    "text": "师父说过，这门功法没有后患。\n林昭便放心练了起来。\n三个月后，他的经脉开始逆行，一练就吐血。\n师父当年那句话，其实是骗他的。",
+    "ir": {
+      "ir": "chain-ir/0.1",
+      "doc": {
+        "title": "功法"
+      },
+      "terms": [
+        {
+          "id": "t1",
+          "name": "林昭",
+          "exclusive": []
+        },
+        {
+          "id": "t_shi",
+          "name": "师父",
+          "exclusive": []
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "kind": "claim",
+          "quote": "这门功法没有后患",
+          "requires": [
+            "n2"
+          ]
+        },
+        {
+          "id": "n2",
+          "kind": "attr",
+          "quote": "师父说过",
+          "subject": "t_shi",
+          "predicate": "said_harmless",
+          "value": true
+        },
+        {
+          "id": "n3",
+          "kind": "neg",
+          "quote": "其实是骗他的",
+          "target": "n2"
+        }
+      ],
+      "edges": [],
+      "rules": []
+    },
+    "expected": [
+      {
+        "type": "claim_broken",
+        "nodes": [
+          "n1",
+          "n2",
+          "n3"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "case-05",
+    "name": "血引是什么",
+    "text": "所谓血引，是以血为引、借尸还魂的禁术。\n此术失传已久，无人敢用。\n老一辈人说，血引不过是把血滴在符上。\n至于借尸还魂，另一本书里叫它移魂。",
+    "ir": {
+      "ir": "chain-ir/0.1",
+      "doc": {
+        "title": "血引"
+      },
+      "terms": [
+        {
+          "id": "t3",
+          "name": "血引",
+          "exclusive": []
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "kind": "definition",
+          "quote": "是以血为引、借尸还魂的禁术",
+          "term": "t3",
+          "def": "以血为引、借尸还魂的禁术"
+        },
+        {
+          "id": "n2",
+          "kind": "definition",
+          "quote": "血引不过是把血滴在符上",
+          "term": "t3",
+          "def": "把血滴在符上"
+        }
+      ],
+      "edges": [],
+      "rules": []
+    },
+    "expected": [
+      {
+        "type": "term_drift",
+        "nodes": [
+          "n1",
+          "n2"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "case-06",
+    "name": "干净样本（对照）",
+    "text": "林昭今年二十六岁，是青崖派的三弟子。\n他十二岁入门，至今已有十四年。\n三年前，他随师尊去过一趟北境。\n北境苦寒，他在那里住了两个月。\n回来后，他的剑法精进了不少。",
+    "ir": {
+      "ir": "chain-ir/0.1",
+      "doc": {
+        "title": "北境一行"
+      },
+      "terms": [
+        {
+          "id": "t1",
+          "name": "林昭",
+          "exclusive": [
+            "age"
+          ]
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "kind": "attr",
+          "quote": "林昭今年二十六岁",
+          "subject": "t1",
+          "predicate": "age",
+          "value": 26,
+          "unit": "岁"
+        },
+        {
+          "id": "n2",
+          "kind": "event",
+          "quote": "他十二岁入门",
+          "ref": "入门",
+          "time": 1
+        },
+        {
+          "id": "n3",
+          "kind": "event",
+          "quote": "他随师尊去过一趟北境",
+          "ref": "去北境",
+          "time": 2
+        },
+        {
+          "id": "n4",
+          "kind": "event",
+          "quote": "他在那里住了两个月",
+          "ref": "住两月",
+          "time": 3
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n3",
+          "rel": "before"
+        }
+      ],
+      "rules": []
+    },
+    "expected": []
+  },
+  {
+    "id": "case-07",
+    "name": "心境与剑的方位",
+    "text": "他如今心境平静，每日只是浇花。\n只是近来他心境焦躁，夜里常常惊醒。\n他把剑挂在东厢的墙上。\n第二天，他把剑从南厢取了下来。",
+    "ir": {
+      "ir": "chain-ir/0.1",
+      "doc": {
+        "title": "剑"
+      },
+      "terms": [
+        {
+          "id": "t1",
+          "name": "林昭",
+          "exclusive": []
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "kind": "attr",
+          "quote": "他如今心境平静",
+          "subject": "t1",
+          "predicate": "mood",
+          "value": "平静"
+        },
+        {
+          "id": "n2",
+          "kind": "attr",
+          "quote": "他心境焦躁",
+          "subject": "t1",
+          "predicate": "mood",
+          "value": "焦躁"
+        },
+        {
+          "id": "n3",
+          "kind": "attr",
+          "quote": "把剑挂在东厢的墙上",
+          "subject": "t1",
+          "predicate": "sword_where",
+          "value": "东厢"
+        },
+        {
+          "id": "n4",
+          "kind": "attr",
+          "quote": "把剑从南厢取了下来",
+          "subject": "t1",
+          "predicate": "sword_where",
+          "value": "南厢"
+        }
+      ],
+      "edges": [],
+      "rules": []
+    },
+    "expected": [
+      {
+        "type": "value_drift",
+        "nodes": [
+          "n1",
+          "n2"
+        ]
+      },
+      {
+        "type": "value_drift",
+        "nodes": [
+          "n3",
+          "n4"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "case-08",
+    "name": "南疆的路程",
+    "text": "那年冬天，林昭已经在南疆了。\n可三个月前，他才刚从青崖派动身。\n动身之前，他一直守在山上的藏经阁。",
+    "ir": {
+      "ir": "chain-ir/0.1",
+      "doc": {
+        "title": "南疆"
+      },
+      "terms": [
+        {
+          "id": "t1",
+          "name": "林昭",
+          "exclusive": []
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "kind": "event",
+          "quote": "林昭已经在南疆了",
+          "ref": "到南疆",
+          "time": 3
+        },
+        {
+          "id": "n2",
+          "kind": "event",
+          "quote": "才刚从青崖派动身",
+          "ref": "动身",
+          "time": 1
+        },
+        {
+          "id": "n3",
+          "kind": "event",
+          "quote": "一直守在山上的藏经阁",
+          "ref": "守山",
+          "time": 2
+        }
+      ],
+      "edges": [
+        {
+          "from": "n2",
+          "to": "n1",
+          "rel": "before"
+        },
+        {
+          "from": "n3",
+          "to": "n2",
+          "rel": "before"
+        }
+      ],
+      "rules": []
+    },
+    "expected": [
+      {
+        "type": "time_order_conflict",
+        "nodes": [
+          "n2",
+          "n3"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "case-09",
+    "name": "长文样本：回声",
+    "text": "陈默今年三十四岁，是市局刑侦支队的老刑警。\n他入警那年二十三，算下来干这行已经十一年。\n老同事却记得，他当警察整整十五年。\n支队有条规矩：凡是涉水的案子，必须两人同行。\n三月十七号夜里，他一个人去了西堤码头。\n西堤的水深不过两米，捞一支枪绰绰有余。\n那晚他下水捞证物，一潜就是二十分钟，上来时连气都没喘。\n法医老周说，死者胃里的水藻是淡水藻。\n西堤码头通着江口，水是咸的。\n两个小时后，老周改口，说那是海水藻。\n陈默记得清楚，报案时间是凌晨两点零五分。\n值班记录上写着，接警时间是三点四十。\n队长问他为什么不带人，他说人手不够。\n可那天夜里，队里明明有六个人在加班。\n当晚的考勤表上，值班的只有两个人。\n他后来跟人讲起那晚，总说水很冷。\n那水确实冷，腊月的江水，手伸进去两分钟就麻了。",
+    "ir": {
+      "ir": "chain-ir/0.1",
+      "doc": {
+        "title": "回声"
+      },
+      "terms": [
+        {
+          "id": "t1",
+          "name": "陈默",
+          "exclusive": [
+            "年龄",
+            "警龄",
+            "月份"
+          ]
+        },
+        {
+          "id": "t2",
+          "name": "水藻",
+          "exclusive": [
+            "种类"
+          ]
+        },
+        {
+          "id": "t3",
+          "name": "队里",
+          "exclusive": [
+            "在场人数"
+          ]
+        },
+        {
+          "id": "t4",
+          "name": "这桩案子",
+          "exclusive": []
+        }
+      ],
+      "predicates": {
+        "年龄": "年龄",
+        "警龄": "警龄",
+        "月份": "月份",
+        "种类": "种类",
+        "在场人数": "在场人数",
+        "性质": "性质",
+        "同行要求": "同行要求"
+      },
+      "nodes": [
+        {
+          "id": "n1",
+          "kind": "attr",
+          "quote": "陈默今年三十四岁",
+          "subject": "t1",
+          "predicate": "年龄",
+          "value": 34,
+          "unit": "岁"
+        },
+        {
+          "id": "n2",
+          "kind": "attr",
+          "quote": "干这行已经十一年",
+          "subject": "t1",
+          "predicate": "警龄",
+          "value": 11,
+          "unit": "年"
+        },
+        {
+          "id": "n3",
+          "kind": "attr",
+          "quote": "他当警察整整十五年",
+          "subject": "t1",
+          "predicate": "警龄",
+          "value": 15,
+          "unit": "年"
+        },
+        {
+          "id": "n4",
+          "kind": "attr",
+          "quote": "涉水的案子",
+          "subject": "t4",
+          "predicate": "性质",
+          "value": "涉水"
+        },
+        {
+          "id": "n5",
+          "kind": "attr",
+          "quote": "必须两人同行",
+          "subject": "t4",
+          "predicate": "同行要求",
+          "value": "两人同行"
+        },
+        {
+          "id": "n6",
+          "kind": "neg",
+          "quote": "他一个人去了西堤码头",
+          "target": "n5"
+        },
+        {
+          "id": "n7",
+          "kind": "attr",
+          "quote": "水藻是淡水藻",
+          "subject": "t2",
+          "predicate": "种类",
+          "value": "淡水藻"
+        },
+        {
+          "id": "n8",
+          "kind": "attr",
+          "quote": "那是海水藻",
+          "subject": "t2",
+          "predicate": "种类",
+          "value": "海水藻"
+        },
+        {
+          "id": "n9",
+          "kind": "attr",
+          "quote": "六个人在加班",
+          "subject": "t3",
+          "predicate": "在场人数",
+          "value": 6
+        },
+        {
+          "id": "n10",
+          "kind": "attr",
+          "quote": "值班的只有两个人",
+          "subject": "t3",
+          "predicate": "在场人数",
+          "value": 2
+        },
+        {
+          "id": "n11",
+          "kind": "attr",
+          "quote": "三月十七号夜里",
+          "subject": "t1",
+          "predicate": "月份",
+          "value": 3
+        },
+        {
+          "id": "n12",
+          "kind": "attr",
+          "quote": "腊月的江水",
+          "subject": "t1",
+          "predicate": "月份",
+          "value": 12
+        }
+      ],
+      "edges": [],
+      "rules": [
+        {
+          "id": "r1",
+          "if": [
+            "n4"
+          ],
+          "then": [
+            "n5"
+          ]
+        }
+      ]
+    },
+    "expected": [
+      {
+        "type": "attr_conflict",
+        "nodes": [
+          "n2",
+          "n3"
+        ]
+      },
+      {
+        "type": "rule_violation",
+        "nodes": [
+          "n4",
+          "n5",
+          "n6"
+        ]
+      },
+      {
+        "type": "attr_conflict",
+        "nodes": [
+          "n7",
+          "n8"
+        ]
+      },
+      {
+        "type": "attr_conflict",
+        "nodes": [
+          "n9",
+          "n10"
+        ]
+      },
+      {
+        "type": "attr_conflict",
+        "nodes": [
+          "n11",
+          "n12"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "case-10",
+    "name": "长文样本：论辩文（真实稿）",
+    "text": "基金会，及SCP基金社区（此处特指中文社区），他是一个网络共笔写作网站，其最本质的特征是世界观中存在无法用现有理论解释的现象、实体或其他东西，同时存在一个名为“SCP Foundation”的跨国国际组织主要的管控这些东西。\n\n同时，其教程中多处提到“一无二随”，那末不论你的水平与否，都能构建一套自己独一无二的基金会设定。自然的，其他人对独一无二的设定应当或多或少的报告一种宽容，既然你选择了这种形式，那末你就要准备好接受接下来的后果。\n\n但是我们的极个别的写手，带有一种“高傲”，觉得自己写了几篇文、发了（也许没有）几篇SCI论文、上了Paper，就自认为自己是甚么“大佬”，脱离了一种唯物主义（哪怕是机械唯物的）思考方式，颇具有小布尔乔亚文学创作者气息，用人话来说就是脱离人民群众。\n\n作品中充斥着甚么“人性的思辨”“人性本恶还是本善”“一人拯救全世界”云云的桥段，不思考一个根本的问题：基金会是什么、他的合法性来源、权力来源以及土地、人员的问题。\n\n我对于基金会的回答是：一个依附于美国及欧洲的全球（金融）资本的非政府组织，其合法性与权力来自各主权国家政府的授权，土地与人员则是与主权国家政府所签署的协议。在中国的设定，更得是如此，因为这是要洗脱其存在的并不政治正确的“阴谋论”之残留。\n\n我们的一些个作者不理解这种设定，也不懂什么批评的艺术，更有的，直接在询问“基金会为什么不搞唯物主义”的帖子下回答：“（在基金会设定中）有神，要唯物辩证没用。”这是对唯物辩证法（辩证唯物主义）的不理解、是没有理论自信的表现。\n至于批评的问题，某些个啊自认为自己很了不起的作者，在批评的一些自己看不起的文章时，总是直接的毫不掩饰的将自己的观点表达出来，认为这是直性子，是负责任的表现。但是我们需要思考一个问题，你觉得这种批评真的是负责任的表现吗？我看未必，这是调动起情绪，让一个本来的可以进行批评，团结批评的分级变成了对抗性的分歧，及他将一个人民内部矛盾转化成了一个对抗性的矛盾。我看这不叫负责任。我们的毛主席在一段历史中曾经提过啊，批评的要领就是先肯定别人的功绩，再说别人的问题，这叫批评的艺术。\n\n更有甚者，直接否定了马克思列宁主义在基金会设定中的合理性，理由依旧是“那么多一巴掌拍死你的东西，搞（马列哦）辩证唯物（方法论）没用。”\n这彻底的是没有理论自信和道路自信。\n\n所以我说，怪不得你们的衍生作品被说是儿童邪典，你们都会急！看起来是你们把国家认定为敌人了吗！敌人反对你，你却跳脚，看来毛概没有认真学习吗！\n\n不要说劳神子抛开立场，我告诉你，这是美西方错误的熏陶，在政治上——在所有有斗争性的问题上，抛开立场是危险的，因为抛开立场，一个本来对你有利的事实，在另一立场解释下，那末就对你不利了，人家美其名曰我是公平评判，这时失了立场，岂不是主动投降？\n\n还有极个别的人，说话的时候不讲分寸，让情绪主导决策，这是一种什么行为？既然你有了这样或那样的职务，或者说有的这样或那样的影响力，不说应该，但你至少得保证你说话的时候是不会引起过大乃至导致公信力受损的一个争议的。",
+    "ir": {
+      "ir": "chain-ir/0.1",
+      "doc": {
+        "title": "谈谈我为什么讨厌基金会中的某些写手"
+      },
+      "terms": [
+        {
+          "id": "t_fd",
+          "name": "基金会",
+          "exclusive": []
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "kind": "definition",
+          "quote": "他是一个网络共笔写作网站",
+          "term": "t_fd",
+          "def": "网络共笔写作网站"
+        },
+        {
+          "id": "n2",
+          "kind": "definition",
+          "quote": "一个依附于美国及欧洲的全球（金融）资本的非政府组织",
+          "term": "t_fd",
+          "def": "依附于美国及欧洲的全球资本的非政府组织"
+        },
+        {
+          "id": "n3",
+          "kind": "claim",
+          "quote": "其合法性与权力来自各主权国家政府的授权"
+        },
+        {
+          "id": "n4",
+          "kind": "claim",
+          "quote": "土地与人员则是与主权国家政府所签署的协议"
+        },
+        {
+          "id": "n5",
+          "kind": "claim",
+          "quote": "在中国的设定，更得是如此",
+          "requires": [
+            "n3"
+          ]
+        },
+        {
+          "id": "n6",
+          "kind": "claim",
+          "quote": "这是对唯物辩证法（辩证唯物主义）的不理解",
+          "requires": [
+            "n7"
+          ]
+        },
+        {
+          "id": "n7",
+          "kind": "claim",
+          "quote": "有神，要唯物辩证没用"
+        },
+        {
+          "id": "n8",
+          "kind": "claim",
+          "quote": "总是直接的毫不掩饰的将自己的观点表达出来"
+        },
+        {
+          "id": "n9",
+          "kind": "claim",
+          "quote": "及他将一个人民内部矛盾转化成了一个对抗性的矛盾",
+          "requires": [
+            "n8"
+          ]
+        },
+        {
+          "id": "n10",
+          "kind": "claim",
+          "quote": "批评的要领就是先肯定别人的功绩"
+        },
+        {
+          "id": "n11",
+          "kind": "claim",
+          "quote": "抛开立场是危险的"
+        },
+        {
+          "id": "n12",
+          "kind": "claim",
+          "quote": "你至少得保证你说话的时候是不会引起过大乃至导致公信力受损的一个争议的"
+        }
+      ],
+      "edges": [],
+      "rules": []
+    },
+    "expected": [
+      {
+        "type": "term_drift",
+        "nodes": [
+          "n1",
+          "n2"
+        ]
+      }
+    ]
+  }
+]

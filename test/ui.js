@@ -1,0 +1,253 @@
+#!/usr/bin/env node
+/*
+ * 端到端：把 dist/chaincheck.html 当成真实页面加载，模拟手指操作。
+ * 验证的是"打开能用"，不是内核逻辑。
+ */
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const assert = require('assert');
+const { spawnSync } = require('child_process');
+const { JSDOM } = require('jsdom');
+
+const ROOT = path.join(__dirname, '..');
+const FILE = path.join(ROOT, 'dist', 'chaincheck.html');
+const CASES = require('./corpus.json');
+
+const build = spawnSync(process.execPath, [path.join(ROOT, 'build.js')], { encoding: 'utf8' });
+assert.strictEqual(build.status, 0, '构建失败：' + build.stderr);
+
+const html = fs.readFileSync(FILE, 'utf8');
+const dom = new JSDOM(html, {
+  runScripts: 'dangerously',
+  url: 'https://app.local/chaincheck.html',
+  pretendToBeVisual: true,
+});
+
+const { window } = dom;
+const doc = window.document;
+const $ = (id) => doc.getElementById(id);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let pass = 0;
+function ok(name, fn) {
+  fn();
+  pass += 1;
+  console.log('✓ ' + name);
+}
+async function okAsync(name, fn) {
+  await fn();
+  pass += 1;
+  console.log('✓ ' + name);
+}
+
+function fakeResponse(payload, status) {
+  return Promise.resolve({
+    ok: !status || status < 400,
+    status: status || 200,
+    text: () => Promise.resolve(typeof payload === 'string' ? payload : JSON.stringify(payload)),
+  });
+}
+
+async function main() {
+  ok('内核已注入页面', () => {
+    assert.ok(window.ChainKernel, 'window.ChainKernel 不存在');
+    assert.strictEqual(window.ChainKernel.VERSION, '0.4.0-alpha');
+  });
+
+  ok('示例下拉里有全部语料', () => {
+    assert.strictEqual($('samples').options.length, CASES.length + 1);
+  });
+
+  ok('粘贴 IR 后能点出冲突卡片', () => {
+    const c = CASES[0];
+    $('text').value = c.text;
+    $('ir').value = JSON.stringify(c.ir);
+    $('run').click();
+    const cards = doc.querySelectorAll('#out .card');
+    assert.strictEqual(cards.length, 2, '应有 2 张卡片，实际 ' + cards.length);
+    assert.ok(cards[0].className.indexOf('sev1') !== -1, '第一张应为硬矛盾');
+    assert.ok($('out').textContent.indexOf('硬矛盾') !== -1);
+  });
+
+  ok('统计条显示正确数量', () => {
+    const stats = Array.from(doc.querySelectorAll('#out .stat b')).map((b) => b.textContent);
+    assert.deepStrictEqual(stats, ['2', '2', '0', '0']);
+  });
+
+  ok('引文会显示行号', () => {
+    assert.ok(/第\s*1\s*行/.test($('out').textContent), '没找到"第1行"');
+  });
+
+  ok('IR 写错时报错而不是白屏', () => {
+    $('ir').value = '{ 不是 json }';
+    $('run').click();
+    assert.ok(doc.querySelector('#out .err'), '应出现错误提示');
+  });
+
+  ok('引文对不上原文时拒收节点', () => {
+    $('text').value = '一句话。';
+    $('ir').value = JSON.stringify({
+      ir: 'chain-ir/0.1',
+      terms: [{ id: 't1', name: '林昭' }],
+      nodes: [{ id: 'n1', kind: 'attr', quote: '这句原文里没有', subject: 't1', predicate: '年龄', value: 1 }],
+    });
+    $('run').click();
+    assert.ok($('out').textContent.indexOf('拒收') !== -1, '应提示拒收');
+  });
+
+  ok('载入示例会同时填好原文和 IR', () => {
+    const sel = $('samples');
+    sel.value = 'case-05';
+    sel.dispatchEvent(new window.Event('change'));
+    assert.ok($('text').value.indexOf('血引') !== -1, '原文没填上');
+    assert.strictEqual(JSON.parse($('ir').value).nodes.length, 2, 'IR 没填上');
+  });
+
+  ok('清空按钮重置界面', () => {
+    $('clear').click();
+    assert.strictEqual($('ir').value, '');
+    assert.strictEqual($('out').innerHTML, '');
+  });
+
+  ok('服务商预设会填好地址和模型', () => {
+    const sel = $('provider');
+    sel.value = 'deepseek';
+    sel.dispatchEvent(new window.Event('change'));
+    assert.strictEqual($('baseUrl').value, 'https://api.deepseek.com/v1');
+    assert.strictEqual($('model').value, 'deepseek-chat');
+  });
+
+  ok('设置能存进本地', () => {
+    $('apiKey').value = 'sk-test-123';
+    $('saveCfg').click();
+    const saved = JSON.parse(window.localStorage.getItem('chaincheck.ai'));
+    assert.strictEqual(saved.key, 'sk-test-123');
+    assert.strictEqual(saved.model, 'deepseek-chat');
+  });
+
+  await okAsync('AI 抽取：带提示词请求、解析 JSON、本地判定', async () => {
+    let captured = null;
+    window.fetch = (url, opts) => {
+      captured = { url, opts };
+      const ir = CASES[0].ir;
+      return fakeResponse({ choices: [{ message: { content: '```json\n' + JSON.stringify(ir) + '\n```' } }] });
+    };
+
+    $('text').value = CASES[0].text;
+    $('ai').click();
+    assert.ok($('out').textContent.indexOf('抽取中') !== -1, '应显示等待提示');
+    await sleep(60);
+
+    assert.ok(captured, '没有发出请求');
+    assert.strictEqual(captured.url, 'https://api.deepseek.com/v1/chat/completions');
+    assert.strictEqual(captured.opts.headers.Authorization, 'Bearer sk-test-123');
+    const body = JSON.parse(captured.opts.body);
+    assert.strictEqual(body.model, 'deepseek-chat');
+    assert.ok(body.messages[0].content.indexOf('约束抽取器') !== -1, 'system 里应该是抽取提示词');
+    assert.strictEqual(body.messages[1].content, CASES[0].text, 'user 里应该是原文');
+    assert.strictEqual(body.temperature, 0);
+
+    assert.strictEqual(doc.querySelectorAll('#out .card').length, 2, '应渲染出 2 张卡片');
+    assert.ok($('ir').value.indexOf('chain-ir/0.1') !== -1, 'IR 应回填到输入框');
+  });
+
+  await okAsync('AI 返回 401 时给出可读错误', async () => {
+    window.fetch = () => fakeResponse('{"error":{"message":"Invalid API key"}}', 401);
+    $('text').value = CASES[0].text;
+    $('ai').click();
+    await sleep(60);
+    const err = doc.querySelector('#out .err');
+    assert.ok(err, '应显示错误');
+    assert.ok(err.textContent.indexOf('401') !== -1, '错误里应包含状态码');
+    assert.strictEqual($('ai').disabled, false, '按钮应恢复可点');
+  });
+
+  await okAsync('模型返回非 JSON 时提示清楚', async () => {
+    window.fetch = () => fakeResponse({ choices: [{ message: { content: '抱歉，我无法完成。' } }] });
+    $('text').value = '一段文字';
+    $('ai').click();
+    await sleep(60);
+    assert.ok(doc.querySelector('#out .err').textContent.indexOf('没有返回 JSON') !== -1);
+  });
+
+  await okAsync('选择文件后原文被读入', async () => {
+    const file = new window.File(['第一行原文\n第二行原文'], 'a.txt', { type: 'text/plain' });
+    Object.defineProperty($('file'), 'files', { value: [file], configurable: true });
+    $('file').dispatchEvent(new window.Event('change'));
+    await sleep(60);
+    assert.strictEqual($('text').value, '第一行原文\n第二行原文');
+    assert.strictEqual($('count').textContent, '11 字');
+  });
+
+  ok('启动时会记下版本与 UA', () => {
+    const log = $('logView').textContent;
+    assert.ok(log.indexOf('启动 chaincheck v' + window.ChainKernel.VERSION) !== -1, '缺启动记录');
+    assert.ok(log.indexOf('浏览器') !== -1, '缺 UA 记录');
+  });
+
+  await okAsync('出错时写进日志，并在标题上标红计数', async () => {
+    $('logClear').click();
+    assert.strictEqual($('logView').textContent, '（还没有日志）');
+    $('ir').value = '{ 坏掉的 json';
+    $('run').click();
+    const log = $('logView').textContent;
+    assert.ok(log.indexOf('JSON 解析失败') !== -1, '错误没进日志');
+    assert.ok($('logCount').textContent.indexOf('错误') !== -1, '计数没标出来');
+    assert.ok($('logCount').className.indexOf('log-count') !== -1, '样式没生效');
+  });
+
+  await okAsync('有原生桥时，分享走系统分享面板', async () => {
+    let shared = null;
+    window.ChainBridge = { info: () => 'stub', share: (t) => { shared = t; }, takeCrash: () => '' };
+    $('logShare').click();
+    assert.ok(shared && shared.indexOf('JSON 解析失败') !== -1, '没把日志交给原生分享');
+  });
+
+  await okAsync('启动时能读出上次原生崩溃', async () => {
+    const dom2 = new JSDOM(html, {
+      runScripts: 'dangerously',
+      url: 'https://app.local/',
+      beforeParse(w) {
+        w.ChainBridge = {
+          info: () => 'stub',
+          share: () => {},
+          takeCrash: () => 'java.lang.RuntimeException: boom at MainActivity.onCreate',
+        };
+      },
+    });
+    await new Promise((r) => setTimeout(r, 40));
+    const log = dom2.window.document.getElementById('logView').textContent;
+    assert.ok(log.indexOf('上次运行原生崩溃') !== -1, '没显示崩溃记录');
+    assert.ok(log.indexOf('boom') !== -1, '崩溃内容没带出来');
+    dom2.window.close();
+  });
+
+  await okAsync('.md 文件能被读入（不再被选择器挡掉）', async () => {
+    const md = new window.File(['# 第一章\n\n林昭今年二十六岁。'], 'draft.md', { type: 'text/markdown' });
+    Object.defineProperty($('file'), 'files', { value: [md], configurable: true });
+    $('file').dispatchEvent(new window.Event('change'));
+    await sleep(60);
+    assert.ok($('text').value.indexOf('林昭今年二十六岁') !== -1, '.md 内容没读进来');
+    assert.ok($('logView').textContent.indexOf('draft.md') !== -1, '日志里没有文件名');
+  });
+
+  await okAsync('二进制文件会被拦住，不会污染原文框', async () => {
+    $('text').value = '原有内容';
+    const pdf = new window.File([new Uint8Array([0x25, 0x50, 0x44, 0x46, 0, 0, 0, 0xff, 0xd8])], 'x.pdf', { type: 'application/pdf' });
+    Object.defineProperty($('file'), 'files', { value: [pdf], configurable: true });
+    $('file').dispatchEvent(new window.Event('change'));
+    await sleep(60);
+    assert.ok(doc.querySelector('#out .err').textContent.indexOf('不是纯文本') !== -1, '没提示');
+    assert.strictEqual($('text').value, '原有内容', '原文不该被覆盖');
+  });
+
+  console.log('\n页面端到端通过 ' + pass + ' 项');
+  window.close();
+}
+
+main().catch((e) => {
+  console.error('\n✗ ' + (e && e.message));
+  process.exit(1);
+});

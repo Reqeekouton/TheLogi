@@ -1,0 +1,193 @@
+# 内核契约（chaincheck kv/1）
+
+这份文档规定**哪些东西不能动、哪些东西已经预留、哪些东西可以扩展**。
+改内核之前先读这里；契约变了要动 `CC.CONTRACT_VERSION`。
+
+---
+
+## 一、三层
+
+```
+AI ──▶ 方言层 chain-ir/0.1（可换、可加）
+          │  CC.normalize(raw)
+          ▼
+       内部模型（内核唯一认识的东西）
+          │  CC.check(index)
+          ▼
+       冲突集 ──▶ Result 契约 ──▶ 渲染器（插件）──▶ 文本 / HTML / JSON
+```
+
+- **方言层**是「半层」：它是约定，不是地基。换 IR 版本、加法律方言，都在这里。
+- **内核**只认内部模型，不认任何 IR 拼写。
+- **渲染器**只认 `Result`，不认内部模型。
+
+---
+
+## 二、地基：不可插拔
+
+这四条在**任何方言、任何插件**之上都成立，插件无权改变。
+
+| 不变量 | 含义 | 由谁保证 |
+|---|---|---|
+| `quote_located` | 每个节点必须带能在原文定位的引文，定位不到就丢弃 | `core.js` |
+| `severity_three` | 严重度只有 1 硬矛盾 / 2 缺前提 / 3 弱不一致 | `check.js` |
+| `deterministic` | 同一份 IR 永远产出同一份报告 | 纯函数纪律 |
+| `traceable` | 每条冲突都能回溯到引文和行号 | `api.js` 的 `buildEvidence` |
+
+### 纯函数纪律
+
+`kernel/*.js`（除 `index.js`）**禁止**出现：
+
+`document` `window` `localStorage` `sessionStorage` `fetch(` `XMLHttpRequest`
+`require(` `process.` `new Date` `Date.now` `Math.random` `eval(` `new Function`
+
+有 `test/contract.js` 扫描源码强制执行。破了这条，内核就不可测、不可复现、不能跨平台。
+
+---
+
+## 三、冻结接口
+
+这些函数/常量的**语义**冻结。可以修 bug，不能改契约；改名或改行为必须升 `CONTRACT_VERSION`。
+
+| 名称 | 签名 | 说明 |
+|---|---|---|
+| `CC.VERSION` | `string` | 内核版本 |
+| `CC.IR_VERSION` | `string` | 默认方言版本 |
+| `CC.CONTRACT_VERSION` | `number` | 本契约版本，当前 `1` |
+| `CC.SEVERITY` | `{HARD:1,MISSING:2,WEAK:3}` | 严重度 |
+| `CC.SEVERITY_LABEL` | `{1,2,3}→string` | 中文名 |
+| `CC.KIND_LABELS` | `{kind}→string` | 节点类型名 |
+| `CC.CORE_TYPES` | `Set<string>` | 核心冲突类型，插件不得冒用 |
+| `CC.locate` | `(text, quote, nth) → int` | 引文定位，找不到 `-1` |
+| `CC.comparable` / `CC.sameValue` / `CC.formatValue` | 见源码 | 值比较与展示 |
+| `CC.normalize` | `(raw) → Index` | 方言 → 内部模型 |
+| `CC.check` | `(index, opts?) → {conflicts, stats, warnings}` | 判定 |
+| `CC.run` | `(raw, opts?) → Result` | 一站式 |
+| `CC.assemble` | `(index, conflicts, extra?) → Result` | 组装 Result |
+| `CC.evidence` | `(result, conflict) → Evidence[]` | 取证据 |
+| `CC.summaryLine` | `(result) → string` | 一句话结论 |
+
+### 内部模型（Index）
+
+```
+{ title, text, hasText, predicates,
+  terms: Map<id,{id,name,exclusive[]}>,
+  nodes: Node[], byId: Map<id,Node>,
+  edges: [{from,to,rel}], rules: [{id,if[],then[]}],
+  warnings: [], dropped: [] }
+```
+
+`Node` 固定字段：`id kind quote span time subject predicate value unit
+ref def term target requires[] confidence`。
+**方言负责把它的字段映射到这些名字上。**
+
+### Result 契约
+
+```
+{ contract, version, ir,
+  doc: { title },
+  stats: { nodes, dropped, conflicts, bySeverity: {1,2,3} },
+  conflicts: [{ id, type, severity, severityLabel, source,
+                title, detail, suggestion,
+                nodes: [id], evidence: [{id,kind,kindLabel,quote,ref,line,time}] }],
+  warnings: [], dropped: [],
+  index }        // 过渡字段，插件不得依赖
+```
+
+**渲染器只能读它上面的字段**，`index` 只为 alpha 兼容保留，插件用它会随版本失效。
+
+---
+
+## 四、预留接口
+
+形状已定，实现可以很薄，但不要改形状。
+
+### 1. 方言注册（半层）
+
+```js
+CC.registerDialect('chain-ir/0.2', {
+  normalize: function (raw) { /* → 内部模型 */ }
+});
+CC.dialectIds();        // ['chain-ir/0.1']
+CC.normalize(raw);      // 按 raw.ir 分发，未知版本抛 IR_INVALID
+```
+
+新增 IR 版本的唯一合法入口。内核其他文件不允许再读 `raw.ir`。
+
+### 2. 扩展包（外围）
+
+```js
+CC.use({
+  id: 'law',                    // 必填，不得以 core: / core. 开头
+  name: '合同条款检查',
+  version: '0.1.0',
+  requires: 'chain-ir/0.1',     // 或字符串数组，须含当前 IR_VERSION
+  kinds:      { norm: '规范', act: '行为' },   // 不得覆盖内置 kind
+  predicates: { party: '当事人' },
+  checkers:   [{ id: 'clause', run: function (index, out) { out.push(conflict); } }],
+  renderers:  [{ id: 'law:brief', ext: 'md', render: function (result) { return '...'; } }]
+});
+CC.packs();      // 已注册扩展包（副本）
+CC.resetPacks(); // 清空，测试用
+```
+
+### 3. 渲染器
+
+```js
+CC.registerRenderer({ id: 'pdf', ext: 'pdf', source: 'plugin:law', render: fn });
+CC.render('pdf', result);   // → string
+CC.rendererIds();           // ['text','markdown','html','json', ...]
+```
+
+内置渲染器：`text` / `markdown` / `html` / `json`。
+
+---
+
+## 五、守门规则（扩展包必须遵守）
+
+`check()` 对**所有**冲突（含内置的）做同一套校验，不合格的直接丢弃并记警告：
+
+| 规则 | 违反时 |
+|---|---|
+| `type` 是非空字符串 | 丢弃 `conflict_invalid` |
+| `nodes` 非空且都在 `index.byId` 里 | 丢弃 `conflict_no_node` |
+| `severity` ∈ {1,2,3} | 丢弃 `conflict_severity` |
+| 插件不得使用核心类型名 | 丢弃 `conflict_reserved_type` |
+| 检查器抛异常 | 丢该检查器的全部输出 `plugin_threw` |
+
+**插件不能凭空产生一条无法回溯到原文的告警。** 这是能开放扩展的前提。
+
+每条冲突带 `source`：`core:<检查器id>` 或 `plugin:<包id>/<检查器id>`。
+报告必须能分开显示，用户必须能单独关掉某个扩展包。
+
+---
+
+## 六、核心冲突类型（插件禁用）
+
+`attr_conflict` `value_drift` `unit_conflict`
+`before_cycle` `time_order_conflict` `time_tie`
+`rule_violation` `claim_broken` `premise_after` `term_drift`
+
+插件用自己的命名空间，例如 `law:clause_conflict`、`foreshadow:unpaid`。
+
+---
+
+## 七、兼容策略
+
+| 变化 | 要不要升 `CONTRACT_VERSION` |
+|---|---|
+| 修判定 bug、改文案 | 否 |
+| 新增扩展点、新内置渲染器 | 是（向后兼容的加） |
+| 改 Result 字段、改冻结函数签名 | 是，且属于破坏性变更 |
+| 新增 IR 版本 | 否（走 `registerDialect`） |
+
+扩展包 `requires` 不匹配当前 `IR_VERSION` 时，`CC.use` 直接抛 `PACK_INVALID`。
+
+---
+
+## 八、alpha 阶段已知的取舍
+
+- `Result.index` 暂时保留，beta v2 移除。
+- `time_tie` 已确认为误报源（真实文稿触发），是否移除待定；移除前它仍按现状运行。
+- 谓词不归一（`年龄` vs `出生年`）会漏报，属于抽取层问题，不在内核修。
+- 只做局部窗口判定，不做全局 SMT 求解；全局 SMT 只用于交叉验证测试。

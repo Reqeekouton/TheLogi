@@ -1,0 +1,284 @@
+/*
+ * chaincheck kernel — core.js
+ * 职责：IR 校验、引文定位、建立索引。
+ * 纯函数，无副作用，不依赖任何第三方库。
+ */
+(function (root) {
+  'use strict';
+
+  const CC = (root.ChainKernel = root.ChainKernel || {});
+
+  CC.VERSION = '0.4.0-alpha';
+  CC.IR_VERSION = 'chain-ir/0.1';
+
+  CC.KIND_LABELS = {
+    attr: '属性断言',
+    event: '事件',
+    claim: '结论',
+    definition: '定义',
+    neg: '否定',
+  };
+
+  const KINDS = Object.keys(CC.KIND_LABELS);
+  const RELS = ['before', 'supports', 'requires', 'attacks'];
+
+  function isObj(v) {
+    return v !== null && typeof v === 'object' && !Array.isArray(v);
+  }
+
+  CC.isObj = isObj;
+
+  function irError(message) {
+    const e = new Error(message);
+    e.name = 'IRInvalid';
+    e.code = 'IR_INVALID';
+    return e;
+  }
+
+  /* 在原文中定位引文。occurrence 为第几次出现（0 起）。找不到返回 -1。 */
+  CC.locate = function (text, quote, occurrence) {
+    if (typeof text !== 'string' || typeof quote !== 'string' || !quote) return -1;
+    const nth = Math.max(0, (occurrence | 0) || 0);
+    let idx = -1;
+    for (let k = 0; k <= nth; k += 1) {
+      idx = text.indexOf(quote, idx + 1);
+      if (idx === -1) return -1;
+    }
+    return idx;
+  };
+
+  /* 值的展示形式，报告和 HTML 共用。 */
+  CC.formatValue = function (value, unit) {
+    let s;
+    if (typeof value === 'boolean') s = value ? '是' : '否';
+    else s = String(value);
+    if (unit) s += ' ' + unit;
+    return s;
+  };
+
+  /* 值是否可比较（同类型）。字符串与数字不互相比较。 */
+  CC.comparable = function (a, b) {
+    if (typeof a === 'number' && typeof b === 'number') return true;
+    if (typeof a === 'string' && typeof b === 'string') return true;
+    if (typeof a === 'boolean' && typeof b === 'boolean') return true;
+    return false;
+  };
+
+  CC.sameValue = function (a, b) {
+    if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) < 1e-9;
+    return String(a).trim() === String(b).trim();
+  };
+
+  /* 常见英文谓词的默认中文名，避免报告里出现 age / sect 这种裸键。 */
+  const PREDICATE_NAMES = {
+    age: '年龄',
+    sect: '门派',
+    name: '姓名',
+    gender: '性别',
+    height: '身高',
+    status: '生死状态',
+    location: '所在之处',
+    mood: '心境',
+    years_since_entry: '入门年数',
+    sword_where: '佩剑所在',
+    has_bloodpact: '是否立血契',
+    fears_fire: '是否畏火',
+    said_harmless: '宣称无害',
+  };
+
+  CC.predicateName = function (index, predicate) {
+    if (index && index.predicates && index.predicates[predicate]) return index.predicates[predicate];
+    return PREDICATE_NAMES[predicate] || predicate;
+  };
+
+  /*
+   * 把 IR 变成可查询的索引。
+   * 返回 { title, text, terms, nodes, byId, edges, rules, warnings, dropped, hasText }
+   * 结构性问题抛 IRInvalid；节点级问题进 warnings 并丢弃该节点（激进拒收，防幻觉）。
+   */
+  /*
+   * chain-ir/0.1 的方言适配器。
+   * 这是唯一知道这套字段拼写的地方——内核其他文件只认内部模型。
+   */
+  function normalize01(raw) {
+    if (!Array.isArray(raw.nodes) || raw.nodes.length === 0) {
+      throw irError('IR.nodes 必须是非空数组');
+    }
+
+    const warnings = [];
+    const dropped = [];
+    const doc = isObj(raw.doc) ? raw.doc : {};
+    const text = typeof doc.text === 'string' ? doc.text : '';
+
+    const terms = new Map();
+    (Array.isArray(raw.terms) ? raw.terms : []).forEach(function (t, i) {
+      if (!isObj(t) || !t.id) {
+        warnings.push({ code: 'term_invalid', message: '第 ' + (i + 1) + ' 个术语缺少 id，已忽略' });
+        return;
+      }
+      terms.set(t.id, {
+        id: t.id,
+        name: t.name || t.id,
+        exclusive: Array.isArray(t.exclusive) ? t.exclusive.slice() : [],
+      });
+    });
+
+    const nodes = [];
+    const byId = new Map();
+
+    raw.nodes.forEach(function (n, i) {
+      const where = '节点#' + (i + 1) + (n && n.id ? '(' + n.id + ')' : '');
+
+      function drop(code, message) {
+        dropped.push({ id: n && n.id ? n.id : null, code: code, message: message });
+        warnings.push({ code: code, node: n && n.id, message: message });
+      }
+
+      if (!isObj(n) || !n.id) return drop('node_invalid', where + ' 缺少 id');
+      if (byId.has(n.id)) return drop('node_dup', '节点 id 重复：' + n.id);
+      if (KINDS.indexOf(n.kind) === -1) return drop('node_kind', n.id + ' 的 kind 不合法：' + n.kind);
+      if (typeof n.quote !== 'string' || !n.quote.trim()) {
+        return drop('node_quote', n.id + ' 没有引文，无法回到原文，已拒收');
+      }
+
+      let span = null;
+      if (text) {
+        const at = CC.locate(text, n.quote, n.occurrence);
+        if (at === -1) {
+          return drop('quote_not_found', n.id + ' 的引文在原文中找不到，已拒收：' + n.quote);
+        }
+        span = [at, at + n.quote.length];
+      }
+
+      const node = {
+        id: n.id,
+        kind: n.kind,
+        quote: n.quote,
+        span: span,
+        time: Number.isInteger(n.time) ? n.time : null,
+        subject: n.subject || null,
+        predicate: n.predicate || null,
+        value: Object.prototype.hasOwnProperty.call(n, 'value') ? n.value : undefined,
+        unit: n.unit || null,
+        ref: n.ref || null,
+        def: typeof n.def === 'string' ? n.def : null,
+        term: n.term || null,
+        target: n.target || null,
+        requires: Array.isArray(n.requires) ? n.requires.slice() : [],
+        confidence: typeof n.confidence === 'number' ? n.confidence : null,
+      };
+
+      if (node.kind === 'attr') {
+        if (!node.subject) return drop('attr_subject', n.id + ' 缺少 subject');
+        if (!node.predicate) return drop('attr_predicate', n.id + ' 缺少 predicate');
+        if (node.value === undefined) return drop('attr_value', n.id + ' 缺少 value');
+        if (!terms.has(node.subject)) {
+          return drop('term_missing', n.id + ' 的主体 ' + node.subject + ' 不在 terms 中');
+        }
+      }
+      if (node.kind === 'definition') {
+        if (!node.term) return drop('def_term', n.id + ' 缺少 term');
+        if (!node.def) return drop('def_content', n.id + ' 缺少 def');
+        if (!terms.has(node.term)) return drop('term_missing', n.id + ' 的术语 ' + node.term + ' 不在 terms 中');
+      }
+      if (node.kind === 'neg' && !node.target) return drop('neg_target', n.id + ' 缺少 target');
+      if (node.kind === 'event' && !node.ref) node.ref = node.quote.slice(0, 12);
+
+      nodes.push(node);
+      byId.set(node.id, node);
+    });
+
+    nodes.forEach(function (n) {
+      if (n.kind === 'neg' && !byId.has(n.target)) {
+        warnings.push({ code: 'neg_dangling', node: n.id, message: n.id + ' 否定的目标不存在：' + n.target });
+      }
+    });
+
+    const edges = [];
+    (Array.isArray(raw.edges) ? raw.edges : []).forEach(function (e) {
+      if (!isObj(e) || !e.from || !e.to) {
+        warnings.push({ code: 'edge_invalid', message: '无效的边，已忽略' });
+        return;
+      }
+      if (RELS.indexOf(e.rel) === -1) {
+        warnings.push({ code: 'edge_rel', message: e.from + '→' + e.to + ' 的关系不合法：' + e.rel });
+        return;
+      }
+      if (!byId.has(e.from) || !byId.has(e.to)) {
+        warnings.push({ code: 'edge_dangling', message: '边 ' + e.from + '→' + e.to + ' 指向不存在的节点' });
+        return;
+      }
+      edges.push({ from: e.from, to: e.to, rel: e.rel });
+    });
+
+    const rules = [];
+    (Array.isArray(raw.rules) ? raw.rules : []).forEach(function (r, i) {
+      if (!isObj(r) || !Array.isArray(r.if) || !Array.isArray(r.then) || !r.then.length) {
+        warnings.push({ code: 'rule_invalid', message: '第 ' + (i + 1) + ' 条规则结构不合法，已忽略' });
+        return;
+      }
+      rules.push({
+        id: r.id || 'r' + (i + 1),
+        if: r.if.filter(function (x) { return byId.has(x); }),
+        then: r.then.filter(function (x) { return byId.has(x); }),
+      });
+    });
+
+    const predicates = isObj(raw.predicates) ? raw.predicates : {};
+
+    return {
+      title: doc.title || '未命名文稿',
+      text: text,
+      hasText: !!text,
+      predicates: predicates,
+      terms: terms,
+      nodes: nodes,
+      byId: byId,
+      edges: edges,
+      rules: rules,
+      warnings: warnings,
+      dropped: dropped,
+    };
+  }
+
+  /* ---------------- 方言层（半层） ---------------- */
+
+  const dialects = Object.create(null);
+
+  CC.dialects = dialects;
+
+  /*
+   * 注册一种 IR 方言。适配器负责把自己的字段映射成内部模型。
+   * 内核其他文件不允许再读 raw.ir —— 分发只发生在这里。
+   */
+  CC.registerDialect = function (id, spec) {
+    if (typeof id !== 'string' || !id) throw irError('方言需要 id');
+    if (!isObj(spec) || typeof spec.normalize !== 'function') {
+      throw irError('方言 ' + id + ' 需要 normalize(raw)');
+    }
+    dialects[id] = { id: id, normalize: spec.normalize };
+    return dialects[id];
+  };
+
+  CC.dialectIds = function () {
+    return Object.keys(dialects);
+  };
+
+  /* 方言 → 内部模型。未知版本在这里拒绝，判定层不管版本。 */
+  CC.normalize = function (raw) {
+    if (!isObj(raw)) throw irError('IR 根节点必须是对象');
+    const id = (typeof raw.ir === 'string' && raw.ir) ? raw.ir : CC.IR_VERSION;
+    const dialect = dialects[id];
+    if (!dialect) {
+      throw irError('IR 版本不支持：' + id + '（已注册：' + Object.keys(dialects).join(', ') + '）');
+    }
+    return dialect.normalize(raw);
+  };
+
+  /* 兼容别名：alpha 期间旧调用继续可用，beta v2 移除。 */
+  CC.index = function (raw) {
+    return CC.normalize(raw);
+  };
+
+  CC.registerDialect(CC.IR_VERSION, { normalize: normalize01 });
+})(typeof globalThis !== 'undefined' ? globalThis : this);
