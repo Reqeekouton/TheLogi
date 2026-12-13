@@ -126,6 +126,8 @@ CC.render('lint:summary', result);
 ```
 ir/SPEC.md       中间语言规范（唯一接口层）
 ir/prompt.md     抽取提示词（自然语言 → IR）
+docs/IR-MERGE.md 两份中间语言的定位对照（老的 JSON 定义 vs chain-ir）
+docs/BETA-PLAN.md beta 施工单：两个内核、两份 IR 的取长补短与验收
 kernel/CONTRACT.md 内核契约：地基 / 半层 / 外围，冻结与预留接口
 kernel/core.js   方言适配 + 校验 + 引文定位 + 索引
 kernel/check.js  约束编译 + 局部求解 + 分级
@@ -170,7 +172,11 @@ cli.js / build.js / ui/app.html
 
 ## 路线图
 
+> 内核与 IR 的具体施工顺序、每项验收、抄什么不抄什么，见 `docs/BETA-PLAN.md`。
+> 那里有一条硬门槛：**加了表达力之后，15 篇语料的误报数必须仍是 0。**
+
 **beta v1 · 分区实现**（每块独立可测）
+- 先修时间模型：叙事序位 ≠ 故事时间，时间类检查只在有绝对时间的节点之间跑
 - 抽取器独立成服务，带 80 篇真实语料的抽取评测（引文准确率、节点召回率）
 - 内核拆成 model / compile / solve / report 四个包，接口冻结
 - 增量检查：按段落推入，只重算受影响窗口
