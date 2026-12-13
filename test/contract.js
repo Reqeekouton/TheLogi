@@ -320,6 +320,18 @@ ok('Result 字段齐全', function () {
   assert.ok(Array.isArray(r.warnings) && Array.isArray(r.dropped));
 });
 
+ok('空 nodes 不抛错，改成 no_nodes 警告', function () {
+  const r = CC.run({ ir: CC.IR_VERSION, nodes: [] });
+  assert.strictEqual(r.conflicts.length, 0, '空 IR 不该有冲突');
+  assert.strictEqual(r.stats.nodes, 0);
+  assert.ok(r.warnings.some(function (w) { return w.code === 'no_nodes'; }), '缺 no_nodes 警告');
+});
+
+ok('nodes 缺失或不是数组仍然抛错', function () {
+  assert.throws(function () { CC.run({ ir: CC.IR_VERSION }); }, /必须是数组/, '缺 nodes 应抛');
+  assert.throws(function () { CC.run({ ir: CC.IR_VERSION, nodes: 3 }); }, /必须是数组/, 'nodes 不是数组应抛');
+});
+
 ok('每条冲突都能回溯到原文', function () {
   const r = CC.run(demoIR());
   assert.ok(r.conflicts.length > 0, '样本应该检出冲突');

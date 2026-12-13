@@ -8,7 +8,7 @@
 
   const CC = (root.ChainKernel = root.ChainKernel || {});
 
-  CC.VERSION = '0.4.0-alpha';
+  CC.VERSION = '0.4.1-alpha';
   CC.IR_VERSION = 'chain-ir/0.1';
 
   CC.KIND_LABELS = {
@@ -101,8 +101,10 @@
    * 这是唯一知道这套字段拼写的地方——内核其他文件只认内部模型。
    */
   function normalize01(raw) {
-    if (!Array.isArray(raw.nodes) || raw.nodes.length === 0) {
-      throw irError('IR.nodes 必须是非空数组');
+    /* 空数组不是错误：一段文字可能本来就没有可机械判定的内容。
+     * 只有"根本不是数组"才是结构性问题。空的情况由 CC.run 记 no_nodes 警告。 */
+    if (!Array.isArray(raw.nodes)) {
+      throw irError('IR.nodes 必须是数组（当前是 ' + (raw.nodes === undefined ? '未提供' : typeof raw.nodes) + '）');
     }
 
     const warnings = [];

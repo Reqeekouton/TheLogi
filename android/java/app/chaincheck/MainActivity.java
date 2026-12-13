@@ -1,11 +1,14 @@
 package app.chaincheck;
 
 import android.app.Activity;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
 import android.util.Log;
 import android.view.KeyEvent;
 import android.webkit.JavascriptInterface;
@@ -17,6 +20,7 @@ import android.webkit.WebViewClient;
 
 import java.io.File;
 import java.io.FileWriter;
+import java.io.OutputStream;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
@@ -178,6 +182,55 @@ public class MainActivity extends Activity {
                 return f.getAbsolutePath();
             } catch (Exception e) {
                 Log.e(TAG, "写日志失败", e);
+                return "";
+            }
+        }
+
+        /**
+         * 把日志存成文件交给用户：优先落到公共「下载」目录（Android 10+ 用 MediaStore，
+         * 不需要任何权限，文件管理器里能直接看到并分享），老系统退回应用外部目录。
+         * 返回给人看的路径；失败返回空串。
+         */
+        @JavascriptInterface
+        public String saveFile(String name, String text) {
+            byte[] bytes;
+            try {
+                bytes = text.getBytes("UTF-8");
+            } catch (Exception e) {
+                bytes = new byte[0];
+            }
+            if (Build.VERSION.SDK_INT >= 29) {
+                try {
+                    ContentValues cv = new ContentValues();
+                    cv.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+                    cv.put(MediaStore.MediaColumns.MIME_TYPE, "text/plain");
+                    cv.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                    Uri uri = getContentResolver()
+                            .insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                    if (uri != null) {
+                        OutputStream os = getContentResolver().openOutputStream(uri);
+                        if (os != null) {
+                            os.write(bytes);
+                            os.flush();
+                            os.close();
+                            return "下载/" + name;
+                        }
+                    }
+                } catch (Exception e) {
+                    Log.e(TAG, "写下载目录失败，改存应用目录", e);
+                }
+            }
+            try {
+                File dir = getExternalFilesDir("logs");
+                if (dir == null) dir = getFilesDir();
+                if (!dir.exists() && !dir.mkdirs()) return "";
+                File f = new File(dir, name);
+                FileWriter w = new FileWriter(f, false);
+                w.write(text);
+                w.close();
+                return f.getAbsolutePath();
+            } catch (Exception e) {
+                Log.e(TAG, "写日志文件失败", e);
                 return "";
             }
         }

@@ -383,8 +383,13 @@
   CC.run = function (raw, opts) {
     const index = CC.normalize(raw);
     const checked = CC.check(index, opts);
-    return CC.assemble(index, checked.conflicts, {
-      warnings: index.warnings.concat(checked.warnings),
-    });
+    const warnings = index.warnings.concat(checked.warnings);
+    if (index.nodes.length === 0) {
+      warnings.push({
+        code: 'no_nodes',
+        message: 'IR 里没有可用节点：这段文字没有抽到可判定的内容（太短、或都是叙述描写、或模型没按格式输出）。',
+      });
+    }
+    return CC.assemble(index, checked.conflicts, { warnings: warnings });
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

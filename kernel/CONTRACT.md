@@ -96,6 +96,11 @@ ref def term target requires[] confidence`。
 
 **渲染器只能读它上面的字段**，`index` 只为 alpha 兼容保留，插件用它会随版本失效。
 
+**空 IR 不是错误**（0.4.1 起）：`nodes` 是空数组时照常返回 Result（0 冲突），
+并在 `warnings` 里加一条 `{ code: 'no_nodes' }`。只有 `nodes` **不是数组**才抛 `IR_INVALID`。
+这么定是因为"这段没有可判定的内容"是数据，不是程序错误——报异常会让上层无法区分
+"模型什么都没抽到"和"调用方把 IR 拼错了"。
+
 ---
 
 ## 四、预留接口

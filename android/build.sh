@@ -55,7 +55,7 @@ $QEMU "$BT/aapt2" link \
   -A "$WORK/assets" \
   -R "$WORK/res.zip" \
   --min-sdk-version 21 --target-sdk-version 34 \
-  --version-code 5 --version-name 0.4.0
+  --version-code 6 --version-name 0.4.1
 
 python3 - "$WORK/unsigned.apk" "$WORK/out/classes.dex" <<'PY'
 import shutil, sys, zipfile
@@ -96,8 +96,8 @@ PY
 ls -lh "$OUT" | awk '{print "  体积 " $5}'
 
 if [ "${1:-}" = "--deploy" ]; then
-  cp "$OUT" "/sdcard/Download/DSH-Go/chaincheck-0.4.0.apk"
-  echo "已复制到 /sdcard/Download/DSH-Go/chaincheck-0.4.0.apk"
+  cp "$OUT" "/sdcard/Download/DSH-Go/chaincheck-0.4.1.apk"
+  echo "已复制到 /sdcard/Download/DSH-Go/chaincheck-0.4.1.apk"
 fi
 
 echo "完成：$OUT"

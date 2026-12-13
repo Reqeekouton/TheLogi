@@ -93,6 +93,8 @@
   .ok { color: var(--ok); font-size: 14px; }
   .note { color: var(--mid); font-size: 12px; margin: 0 0 10px; }
   .err { background: #3a1d1d; border: 1px solid #7a2d2d; color: #ffb4b4; border-radius: 10px; padding: 12px; font-size: 13px; white-space: pre-wrap; word-break: break-word; }
+  .notice { background: #1d2530; border: 1px solid #33475e; color: #cfe1f5; border-radius: 10px; padding: 12px; font-size: 13px; white-space: pre-wrap; word-break: break-word; }
+  .hint.bad { color: var(--hard); }
   .working { color: var(--dim); font-size: 14px; padding: 18px 0; text-align: center; }
   .working::after { content: ""; display: inline-block; width: 1em; text-align: left; animation: dots 1.2s steps(4, end) infinite; }
   @keyframes dots { 0% { content: ""; } 25% { content: "·"; } 50% { content: "··"; } 75% { content: "···"; } }
@@ -135,9 +137,11 @@
 
     <label>API Key</label>
     <input type="password" id="apiKey" placeholder="sk-..." autocomplete="off" spellcheck="false">
+    <p class="hint" id="keyFp">还没有保存 Key</p>
 
     <div class="row">
       <button id="saveCfg">保存设置</button>
+      <button id="testCfg">测一下连接</button>
       <button id="clearKey">清除 Key</button>
     </div>
     <p class="hint">Key 只存在这台手机的本地存储里，请求时直连你填的服务商。原文会发给该服务商，不经过其他地方。</p>
@@ -177,11 +181,14 @@
   <summary>运行日志 <span id="logCount"></span></summary>
   <pre class="help log" id="logView">（还没有日志）</pre>
   <div class="row">
+    <button id="logFile" class="primary wide">导出日志文件</button>
+  </div>
+  <div class="row" style="margin-top:8px">
     <button id="logCopy">复制</button>
     <button id="logShare">分享到…</button>
     <button id="logClear">清空</button>
   </div>
-  <p class="hint">小范围测试时，出问题就点「分享到…」把整段发我。日志只在这台手机上，不含 API Key。</p>
+  <p class="hint" id="logPath">出问题就点「导出日志文件」，文件会存到手机的「下载」目录，然后把那个文件发我。日志里不含 API Key。</p>
 </details>
 
 <details class="panel">
@@ -213,23 +220,55 @@
 
   var LOG = (function () {
     var KEY = 'chaincheck.log.v1';
-    var MAX = 400;
+    var MAX_ITEMS = 1200;        /* 条数上限 */
+    var MAX_CHARS = 2400000;     /* 内存里保留的总字符上限，超了丢最老的 */
+    var MAX_MSG = 4000;
+    var MAX_EXTRA = 120000;
     var items = [];
+    var chars = 0;
+
+    function sizeOf(r) {
+      return (r.msg ? r.msg.length : 0) + (r.extra ? r.extra.length : 0);
+    }
+
     try {
       var saved = JSON.parse(localStorage.getItem(KEY) || '[]');
-      if (Array.isArray(saved)) items = saved;
-    } catch (e) { items = []; }
+      if (Array.isArray(saved)) {
+        saved.forEach(function (r) {
+          if (!r || !r.t || !r.msg) return;
+          items.push(r);
+          chars += sizeOf(r);
+        });
+      }
+    } catch (e) { items = []; chars = 0; }
 
     function pad(n) { return n < 10 ? '0' + n : String(n); }
 
     function stamp() {
       var d = new Date();
       return pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' +
-        pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+        pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()) +
+        '.' + String(d.getMilliseconds() + 1000).slice(1);
     }
 
+    function trimmed(n, cap) {
+      return items.slice(-n).map(function (r) {
+        var c = { t: r.t, level: r.level, msg: String(r.msg).slice(0, 600) };
+        if (r.extra) c.extra = String(r.extra).slice(0, cap);
+        return c;
+      });
+    }
+
+    /* localStorage 只有几 MB：先试全量，装不下就逐级压缩。界面上的细节不会因此变少。 */
     function persist() {
-      try { localStorage.setItem(KEY, JSON.stringify(items.slice(-MAX))); } catch (e) { /* 存不下就丢，不影响使用 */ }
+      var attempts = [items, trimmed(400, 800), trimmed(150, 300), trimmed(60, 150)];
+      for (var i = 0; i < attempts.length; i += 1) {
+        try {
+          localStorage.setItem(KEY, JSON.stringify(attempts[i]));
+          return;
+        } catch (e) { /* 配额满了，降级再试 */ }
+      }
+      try { localStorage.removeItem(KEY); } catch (e) { /* 放弃持久化，不影响使用 */ }
     }
 
     function updateBadge() {
@@ -243,12 +282,16 @@
     function render() {
       var el = $('logView');
       if (!el) return;
-      var tail = items.slice(-200);
+      var tail = items.slice(-150);
       el.textContent = tail.length
         ? tail.map(function (r) {
-            var line = '[' + r.t + '] ' + r.level + ' ' + r.msg;
+            var line = '[' + r.t + '] ' + String(r.level).toUpperCase() + ' ' + r.msg;
             if (r.extra) {
-              line += '\n    ' + r.extra.split('\n').slice(0, 6).join('\n    ');
+              var parts = String(r.extra).split('\n');
+              line += '\n    ' + parts.slice(0, 14).join('\n    ');
+              if (parts.length > 14) {
+                line += '\n    …（还有 ' + (parts.length - 14) + ' 行，导出文件看全文）';
+              }
             }
             return line;
           }).join('\n')
@@ -257,10 +300,15 @@
     }
 
     function add(level, msg, extra) {
-      var rec = { t: stamp(), level: level, msg: String(msg).slice(0, 1500) };
-      if (extra) rec.extra = String(extra).slice(0, 3000);
+      var rec = { t: stamp(), level: level, msg: String(msg).slice(0, MAX_MSG) };
+      if (extra !== undefined && extra !== null && extra !== '') {
+        rec.extra = String(extra).slice(0, MAX_EXTRA);
+      }
       items.push(rec);
-      if (items.length > MAX) items = items.slice(-MAX);
+      chars += sizeOf(rec);
+      while (items.length > MAX_ITEMS || (chars > MAX_CHARS && items.length > 1)) {
+        chars -= sizeOf(items.shift());
+      }
       persist();
       render();
     }
@@ -270,13 +318,23 @@
       warn: function (msg, extra) { add('warn', msg, extra); },
       error: function (msg, extra) { add('error', msg, extra); },
       render: render,
-      text: function () {
-        return items.map(function (r) {
-          return '[' + r.t + '] ' + r.level.toUpperCase() + ' ' + r.msg + (r.extra ? '\n    ' + r.extra : '');
+      count: function () { return items.length; },
+      /* meta 是导出时写在文件头部的几行环境信息 */
+      text: function (meta) {
+        var head = ['=== 链检 ChainCheck 运行日志 ==='];
+        if (meta && meta.length) head = head.concat(meta);
+        head.push('导出时间 ' + new Date().toString());
+        head.push('记录条数 ' + items.length);
+        head.push('');
+        var body = items.map(function (r) {
+          return '[' + r.t + '] ' + String(r.level).toUpperCase() + ' ' + r.msg +
+            (r.extra ? '\n    ' + String(r.extra).split('\n').join('\n    ') : '');
         }).join('\n');
+        return head.join('\n') + '\n' + body + '\n';
       },
       clear: function () {
         items = [];
+        chars = 0;
         persist();
         render();
       }
@@ -318,9 +376,17 @@
     t._h = setTimeout(function () { t.classList.remove('show'); }, 1600);
   }
 
-  function showError(msg) {
-    LOG.error(msg);
+  /* 真错误：红块 + 一条 ERROR。每次失败只从这里记一次日志。 */
+  function showError(msg, extra) {
+    LOG.error(msg, extra);
     out.innerHTML = '<div class="err">' + CC.esc(msg) + '</div>';
+  }
+
+  /* 提示：不是错误，不染红，记 INFO。 */
+  function notice(msg, extra) {
+    if (extra) LOG.info(msg, extra);
+    else LOG.info(msg);
+    out.innerHTML = '<div class="notice">' + CC.esc(msg) + '</div>';
   }
 
   /* ---------- 配置 ---------- */
@@ -333,25 +399,164 @@
     };
   }
 
+  /* 日志与界面上只出现打码后的 Key，永远是本机明文、日志里不可还原。 */
+  function maskKey(k) {
+    if (!k) return '（空）';
+    if (k.length <= 8) return '（' + k.length + ' 位，太短，不显示）';
+    return k.slice(0, 3) + '…' + k.slice(-4) + '（共 ' + k.length + ' 位）';
+  }
+
+  /* 模型名的形状。填错栏位时靠它认出来。 */
+  var MODEL_PAT = /^(deepseek|gpt|o[1-9]|qwen|glm|moonshot|claude|gemini|llama|mistral|doubao|ernie|hunyuan|baichuan|yi)[\w.\-]*$/i;
+
+  /* 返回拦下的理由；空串表示这一栏看着没问题。 */
+  function keyProblem(cfg) {
+    var k = cfg.key;
+    if (!k) return '还没填 Key。';
+    if (/\s/.test(k)) return 'Key 里有空格或换行，多半是复制时带进来的，删掉再试。';
+    if (cfg.model && k.toLowerCase() === cfg.model.toLowerCase()) {
+      return '这一栏填的是模型名（' + cfg.model + '）。模型填上面「模型」框，这里要填服务商给你的密钥。';
+    }
+    if (MODEL_PAT.test(k)) {
+      return '这一栏看着像模型名（' + k + '），不像密钥。模型填上面「模型」框，这里要填服务商给你的密钥。';
+    }
+    return '';
+  }
+
+  function keyWarning(cfg) {
+    if (!cfg.key) return '';
+    if (cfg.key.length < 20) return '偏短（' + cfg.key.length + ' 位），正常密钥通常更长，确认没复制漏。';
+    return '';
+  }
+
+  function renderKeyFp() {
+    var el = $('keyFp');
+    if (!el) return;
+    var cfg = readCfg();
+    var bad = keyProblem(cfg);
+    var warn = keyWarning(cfg);
+    if (!cfg.key) {
+      el.className = 'hint';
+      el.textContent = '还没有保存 Key。';
+    } else if (bad) {
+      el.className = 'hint bad';
+      el.textContent = '⚠ ' + bad;
+    } else if (warn) {
+      el.className = 'hint warn';
+      el.textContent = '已填 ' + maskKey(cfg.key) + ' · ' + warn;
+    } else {
+      el.className = 'hint';
+      el.textContent = '已填 ' + maskKey(cfg.key) + ' · 请求时直连你填的地址。';
+    }
+  }
+
   function saveCfg(silent) {
     var cfg = readCfg();
+    var bad = keyProblem(cfg);
     try {
       localStorage.setItem('chaincheck.ai', JSON.stringify(cfg));
     } catch (e) { /* 隐私模式忽略 */ }
-    if (cfg.baseUrl || cfg.model) LOG.info('AI 设置已保存', cfg.baseUrl + ' · ' + cfg.model);
-    if (!silent) toast(cfg.key ? '设置已保存' : '已保存（还没有 Key）');
+    LOG.info('AI 设置已保存',
+      '接口 ' + (cfg.baseUrl || '（空）') +
+      '\n模型 ' + (cfg.model || '（空）') +
+      '\nKey  ' + maskKey(cfg.key) +
+      (bad ? '\n注意 ' + bad : (keyWarning(cfg) ? '\n注意 ' + keyWarning(cfg) : '')));
+    renderKeyFp();
+    if (!silent) toast(bad ? '已保存，但 Key 这栏不对' : (cfg.key ? '设置已保存' : '已保存（还没有 Key）'));
   }
 
   function loadCfg() {
+    var ok = false;
     try {
       var raw = localStorage.getItem('chaincheck.ai');
-      if (!raw) return false;
-      var cfg = JSON.parse(raw);
-      $('baseUrl').value = cfg.baseUrl || '';
-      $('model').value = cfg.model || '';
-      $('apiKey').value = cfg.key || '';
-      return !!cfg.key;
-    } catch (e) { return false; }
+      if (raw) {
+        var cfg = JSON.parse(raw);
+        $('baseUrl').value = cfg.baseUrl || '';
+        $('model').value = cfg.model || '';
+        $('apiKey').value = cfg.key || '';
+        ok = !!cfg.key;
+        LOG.info('读取已保存的设置',
+          '接口 ' + (cfg.baseUrl || '（空）') + '\n模型 ' + (cfg.model || '（空）') + '\nKey  ' + maskKey(cfg.key || ''));
+      }
+    } catch (e) { ok = false; }
+    renderKeyFp();
+    return ok;
+  }
+
+  /* 把服务商的 HTTP 错误翻成一句能照做的话。原始响应只进日志。 */
+  function httpHint(status, body, cfg) {
+    var b = String(body || '');
+    var m = b.match(/\*+([A-Za-z0-9]{2,8})/);
+    var tail = m ? m[1] : '';
+    var tailNote = tail ? '（服务商收到的 Key 末尾是 ' + tail + '，和你保存的对一下）' : '';
+    var model = (cfg && cfg.model) || '';
+    if (status === 400) return '请求被拒（400）。多半是模型名不对：' + model + '。';
+    if (status === 401) return 'Key 无效或已过期（401）。去服务商后台重新复制一个，粘到「API Key」框。' + tailNote;
+    if (status === 402) return '余额不足（402）。去服务商后台充值，或换一个 Key。';
+    if (status === 403) return '没有权限（403）。这个 Key 可能没开通该模型，或被 IP 限制。';
+    if (status === 404) return '找不到接口（404）。检查「接口地址」是否到 /v1 为止、模型名是否存在。';
+    if (status === 413) return '内容太长（413）。这篇分两章再送。';
+    if (status === 422) return '参数不被接受（422）。多半是这个模型不支持该参数。';
+    if (status === 429) return '请求太频繁或额度用完（429）。等一分钟再试。';
+    if (status >= 500) return '服务商那边出故障了（' + status + '）。等几分钟再试，不是你的问题。';
+    return '接口返回 ' + status + '，细节在日志里。';
+  }
+
+  /* 花一个 token 探一下：这次的问题本来三十秒就能定位。 */
+  function testConnection() {
+    var cfg = readCfg();
+    var bad = keyProblem(cfg);
+    renderKeyFp();
+    if (bad) {
+      LOG.warn('连接测试未发出：Key 这栏不对', bad + '\n（当时的值：' + maskKey(cfg.key) + '）');
+      $('aiPanel').open = true;
+      $('apiKey').focus();
+      toast('Key 这栏不对，看红字');
+      return;
+    }
+    if (!cfg.baseUrl || !cfg.model) {
+      toast('先把接口地址和模型填好');
+      return;
+    }
+    var btn = $('testCfg');
+    var started = Date.now();
+    btn.disabled = true;
+    btn.textContent = '测试中…';
+    LOG.info('连接测试请求',
+      'POST ' + cfg.baseUrl + '/chat/completions' +
+      '\nmodel=' + cfg.model + ' · max_tokens=1 · Key ' + maskKey(cfg.key));
+    var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 30000);
+    fetch(cfg.baseUrl + '/chat/completions', {
+      method: 'POST',
+      signal: ctrl ? ctrl.signal : undefined,
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cfg.key },
+      body: JSON.stringify({
+        model: cfg.model,
+        temperature: 0,
+        max_tokens: 1,
+        messages: [{ role: 'user', content: 'ping' }],
+      }),
+    }).then(function (res) {
+      return res.text().then(function (t) {
+        var ms = Date.now() - started;
+        LOG.info('连接测试响应', res.status + ' · ' + ms + 'ms · ' + t.length + ' 字节\n' + t.slice(0, 2000));
+        if (res.ok) {
+          toast('连接正常 · ' + ms + 'ms');
+        } else {
+          var hint = httpHint(res.status, t, cfg);
+          LOG.error('连接测试失败：' + hint, '原始响应：\n' + t.slice(0, 2000));
+          toast(hint.length > 30 ? hint.slice(0, 28) + '…' : hint);
+        }
+      });
+    }).catch(function (e) {
+      LOG.error('连接测试没发出去', String((e && e.message) || e));
+      toast('请求没发出去，先检查网络');
+    }).finally(function () {
+      clearTimeout(timer);
+      btn.disabled = false;
+      btn.textContent = '测一下连接';
+    });
   }
 
   $('provider').addEventListener('change', function () {
@@ -369,9 +574,16 @@
     if (panel) panel.open = false;
   });
 
+  $('testCfg').addEventListener('click', testConnection);
+
+  $('apiKey').addEventListener('input', renderKeyFp);
+  $('model').addEventListener('input', renderKeyFp);
+
   $('clearKey').addEventListener('click', function () {
     $('apiKey').value = '';
     localStorage.removeItem('chaincheck.ai');
+    renderKeyFp();
+    LOG.info('已清除 Key');
     toast('Key 已清除');
   });
 
@@ -380,9 +592,11 @@
   function countChars() {
     var n = $('text').value.length;
     $('count').textContent = n + ' 字';
-    $('aiHint').className = 'hint' + (n > 6000 ? ' warn' : '');
+    $('aiHint').className = 'hint' + (n > 6000 || (n > 0 && n < 30) ? ' warn' : '');
     if (n > 6000) {
       $('aiHint').textContent = '这篇 ' + n + ' 字，可能超出模型上下文，建议分章送检。';
+    } else if (n > 0 && n < 30) {
+      $('aiHint').textContent = '只有 ' + n + ' 字，几句话里多半没有能判定的东西，抽出来可能是空的。';
     } else {
       $('aiHint').textContent = '会把这篇文章和抽取提示词一起发给你配置的模型，拿回中间语言后在本地判定。';
     }
@@ -425,15 +639,16 @@
     reader.onload = function () {
       var content = decode(reader.result);
       if (isBinary(content)) {
-        LOG.warn('拦截非文本文件 ' + f.name, (f.type || '未知类型') + ' · ' + f.size + ' 字节');
         showError('「' + f.name + '」看起来不是纯文本（PDF / Word / 图片？）。\n\n' +
-          '请先用编辑器导出成 .txt 或 .md 再选，或直接把正文粘贴进来。');
+          '请先用编辑器导出成 .txt 或 .md 再选，或直接把正文粘贴进来。',
+          (f.type || '未知类型') + ' · ' + f.size + ' 字节 · 前 80 字符：' + content.slice(0, 80));
         return;
       }
       $('text').value = content;
       countChars();
       save();
-      LOG.info('载入文件 ' + f.name, (f.type || '未知类型') + ' · ' + f.size + ' 字节 · ' + content.length + ' 字');
+      LOG.info('载入文件 ' + f.name, (f.type || '未知类型') + ' · ' + f.size + ' 字节 · ' + content.length + ' 字'
+        + '\n前 200 字：' + content.slice(0, 200));
       toast('已载入 ' + f.name);
     };
     reader.onerror = function () { showError('读文件失败：' + (reader.error && reader.error.message)); };
@@ -456,13 +671,17 @@
   function extractWithAI(text) {
     var cfg = readCfg();
     if (!cfg.baseUrl || !cfg.model || !cfg.key) {
-      LOG.warn('AI 未配置');
-      return Promise.reject(new Error('还没配置 AI：先在上面填好服务商、接口地址、模型和 Key。'));
+      return Promise.reject(new Error('还没配置 AI：先在「AI 设置」里填好接口地址、模型和 Key。'));
     }
+    var bad = keyProblem(cfg);
+    if (bad) {
+      var bad_ = new Error(bad);
+      bad_.hint = 'check-key';
+      bad_.detail = '当时 Key 的值：' + maskKey(cfg.key) + ' · 模型：' + cfg.model;
+      return Promise.reject(bad_);
+    }
+
     var started = Date.now();
-    LOG.info('AI 请求', 'POST ' + cfg.baseUrl + '/chat/completions · model=' + cfg.model + ' · 输入 ' + text.length + ' 字');
-    var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 180000);
     var body = {
       model: cfg.model,
       temperature: 0,
@@ -471,39 +690,86 @@
         { role: 'user', content: text },
       ],
     };
+    var payload = JSON.stringify(body);
+    var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 180000);
+
+    LOG.info('AI 请求',
+      'POST ' + cfg.baseUrl + '/chat/completions' +
+      '\nmodel=' + cfg.model + ' · temperature=0' +
+      '\nKey ' + maskKey(cfg.key) +
+      '\n原文 ' + text.length + ' 字 · 提示词 ' + PROMPT.length + ' 字符 · 请求体 ' + payload.length + ' 字符');
+    LOG.info('本次请求的提示词（system）', PROMPT);
+    LOG.info('本次请求的原文（user）', text);
+
     return fetch(cfg.baseUrl + '/chat/completions', {
       method: 'POST',
       signal: ctrl ? ctrl.signal : undefined,
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cfg.key },
-      body: JSON.stringify(body),
+      body: payload,
     }).then(function (res) {
       return res.text().then(function (t) {
-        LOG.info('AI 响应', res.status + ' · ' + (Date.now() - started) + 'ms · ' + t.length + ' 字节');
-        if (!res.ok) throw new Error('接口返回 ' + res.status + '：\n' + t.slice(0, 400));
+        var ms = Date.now() - started;
+        var head = res.status + ' · ' + ms + 'ms · ' + t.length + ' 字节';
+        if (!res.ok) {
+          var e = new Error(httpHint(res.status, t, cfg));
+          e.status = res.status;
+          e.detail = t.slice(0, 4000);
+          throw e;
+        }
+        LOG.info('AI 响应 ' + head,
+          t.length > 8000 ? t.slice(0, 8000) + '\n…（原始响应共 ' + t.length + ' 字符，已截断）' : t);
         var data;
-        try { data = JSON.parse(t); } catch (e) {
-          throw new Error('接口返回的不是 JSON：\n' + t.slice(0, 300));
+        try { data = JSON.parse(t); } catch (err) {
+          var e2 = new Error('接口返回的不是 JSON：\n' + t.slice(0, 300));
+          e2.detail = t.slice(0, 2000);
+          throw e2;
         }
-        var msg = data.choices && data.choices[0] && data.choices[0].message;
+        var choice = data.choices && data.choices[0];
+        var msg = choice && choice.message;
         if (!msg || typeof msg.content !== 'string') {
-          throw new Error('返回里没有 choices[0].message.content：\n' + t.slice(0, 300));
+          var e3 = new Error('返回里没有 choices[0].message.content：\n' + t.slice(0, 300));
+          e3.detail = t.slice(0, 2000);
+          throw e3;
         }
+        if (data.usage) {
+          LOG.info('用量', JSON.stringify(data.usage) +
+            (choice.finish_reason ? ' · finish_reason=' + choice.finish_reason : '') +
+            ' · 耗时 ' + ms + 'ms');
+        }
+        LOG.info('模型输出（content）', msg.content);
         return msg.content;
       });
     }).then(function (content) {
       var ir = parseIR(content);
-      LOG.info('AI 解析成功', ir && ir.nodes ? ir.nodes.length + ' 个节点' : '没有节点');
+      var nodes = ir && Array.isArray(ir.nodes) ? ir.nodes : [];
+      var kinds = {};
+      nodes.forEach(function (n) { kinds[n && n.kind] = (kinds[n && n.kind] || 0) + 1; });
+      LOG.info('IR 解析成功',
+        nodes.length + ' 个节点 · ' + (ir.ir || '无版本字段') +
+        ' · 术语 ' + (Array.isArray(ir.terms) ? ir.terms.length : 0) +
+        ' · 边 ' + (Array.isArray(ir.edges) ? ir.edges.length : 0) +
+        ' · 规则 ' + (Array.isArray(ir.rules) ? ir.rules.length : 0) +
+        '\n节点种类 ' + JSON.stringify(kinds) +
+        '\n' + JSON.stringify(ir, null, 2).slice(0, 30000));
       return ir;
     }).catch(function (e) {
-      LOG.error('AI 调用失败', e && e.message ? e.message : String(e));
-      if (e.name === 'AbortError') throw new Error('请求超时（180 秒）。模型可能太慢，或网络不通。');
+      if (e && e.status) throw e;                    /* HTTP 错误：日志在失败出口统一记一次 */
+      if (e && e.hint === 'check-key') throw e;
+      if (e && e.name === 'AbortError') {
+        var to = new Error('请求超时（180 秒）。模型可能太慢，或网络不通。');
+        to.detail = '已等待 180 秒';
+        throw to;
+      }
       var msg = String((e && e.message) || e);
       if (e instanceof TypeError || msg.indexOf('Failed to fetch') !== -1 || msg.indexOf('NetworkError') !== -1) {
-        throw new Error('请求没发出去。依次检查：\n' +
+        var ne = new Error('请求没发出去。依次检查：\n' +
           '1. 手机能不能上网；\n' +
-          '2. 接口地址是否写对（当前：' + cfg.baseUrl + '），要 OpenAl 兼容的 /v1 地址；\n' +
+          '2. 接口地址是否写对（当前：' + cfg.baseUrl + '），要 OpenAI 兼容的 /v1 地址；\n' +
           '3. 服务商是否允许应用直连（少数网关只允许服务端调用）。\n\n' +
           '原始错误：' + msg);
+        ne.detail = msg;
+        throw ne;
       }
       throw e;
     }).finally(function () {
@@ -511,14 +777,94 @@
     });
   }
 
-  function runWith(ir) {
+  /* 一次失败只在这里记一次日志，界面与日志同源。 */
+  function failAi(e) {
+    var msg = (e && e.message) || String(e);
+    LOG.error('AI 调用失败',
+      msg + (e && e.detail ? '\n\n详情：\n' + e.detail : '') + (e && e.stack ? '\n\n' + e.stack : ''));
+    out.innerHTML = '<div class="err">' + CC.esc(msg) + '</div>';
+    if (e && e.hint === 'check-key') {
+      $('aiPanel').open = true;
+      renderKeyFp();
+      try { $('apiKey').focus(); } catch (err) { /* 忽略 */ }
+    }
+  }
+
+  /* 判定结果的可读摘要，进日志。 */
+  function summarizeResult(res) {
+    var c = res.conflicts;
+    var lines = [];
+    lines.push('冲突 ' + c.length + ' 处 · 级别 1/2/3 = ' +
+      res.stats.bySeverity[1] + '/' + res.stats.bySeverity[2] + '/' + res.stats.bySeverity[3]);
+    c.forEach(function (x) {
+      lines.push('  ' + x.id + ' [' + x.severity + ' ' + x.severityLabel + '] ' + x.type +
+        ' · ' + x.title + ' · 节点 ' + x.nodes.join(','));
+      lines.push('     ' + String(x.detail || '').replace(/\n/g, ' '));
+    });
+    if (res.warnings.length) {
+      var wc = {};
+      res.warnings.forEach(function (w) { wc[w.code] = (wc[w.code] || 0) + 1; });
+      lines.push('警告 ' + res.warnings.length + ' 条：' + JSON.stringify(wc));
+      res.warnings.forEach(function (w) { lines.push('  ! ' + w.code + ' ' + (w.message || '')); });
+    }
+    if (res.dropped.length) {
+      lines.push('拒收 ' + res.dropped.length + ' 个节点：');
+      res.dropped.forEach(function (d) { lines.push('  × ' + d.code + ' ' + (d.message || '')); });
+    }
+    lines.push('冲突明细 JSON：');
+    lines.push(JSON.stringify(c, null, 2).slice(0, 40000));
+    return lines.join('\n');
+  }
+
+  /* 0 个节点：这不是错误，是一段没有可判定内容的结果。 */
+  function emptyPanel(ir, res) {
+    var raw = JSON.stringify(ir, null, 2);
+    var n = ($('text').value || '').trim().length;
+    var dropped = res.dropped || [];
+    var lines = [];
+    if (dropped.length) {
+      lines.push('抽到的节点全部被拒收（' + dropped.length + ' 个），所以没有可判定的内容。');
+      lines.push('');
+      lines.push('拒收原因：');
+      dropped.slice(0, 8).forEach(function (d) {
+        lines.push('· ' + d.code + '：' + (d.message || ''));
+      });
+      if (dropped.length > 8) lines.push('· …还有 ' + (dropped.length - 8) + ' 个，展开下面看完整 IR');
+      lines.push('');
+      lines.push('最常见的两条：引文在原文里找不到（原文框里不是同一段文字），' +
+        '或者模型编了原文里没有的句子。把原文和 IR 对一下，多半能看出是哪一种。');
+    } else {
+      lines.push('这段没有抽到可判定的内容。');
+      lines.push('');
+      lines.push('常见原因：');
+      lines.push('· 文字太短（当前 ' + n + ' 字），几句话里没有能机械判定的陈述；');
+      lines.push('· 这段全是叙述、描写或抒情，没有人物属性、时间先后、数值或规则；');
+      lines.push('· 模型没按格式输出，把话讲在 JSON 外面了。');
+      lines.push('');
+      lines.push('可以换一段更完整的、有人有事有数字的段落再试；' +
+        '或者展开下面看看模型到底返回了什么。');
+    }
+    if (res.warnings.length) {
+      lines.push('');
+      lines.push('另有警告 ' + res.warnings.length + ' 条，明细在同一次「内核判定」日志里。');
+    }
+    return '<div class="notice">' + CC.esc(lines.join('\n')) + '</div>' +
+      '<details class="panel"><summary>模型返回的 IR（' + raw.length + ' 字符' +
+      (dropped.length ? ' · 拒收 ' + dropped.length + ' 个节点' : '') +
+      '）</summary><pre class="help">' + CC.esc(raw.slice(0, 8000)) + '</pre></details>';
+  }
+
+  function runWith(ir, source) {
+    var src = source || '手动 IR';
     var text = $('text').value.trim();
     if (text) ir.doc = Object.assign({}, ir.doc || {}, { text: text });
-    var res;
-    try {
-      res = CC.run(ir);
-    } catch (e) {
-      throw e;
+    var res = CC.run(ir);
+    LOG.info('内核判定（来源：' + src + '）',
+      res.conflicts.length + ' 处冲突 · ' + res.stats.nodes + ' 个节点 · 拒收 ' + res.dropped.length +
+      '\n原文 ' + text.length + ' 字 · IR ' + JSON.stringify(ir).length + ' 字符\n' + summarizeResult(res));
+    if (res.stats.nodes === 0) {
+      out.innerHTML = emptyPanel(ir, res);
+      return res;
     }
     var html = CC.toHTML(res);
     if (res.dropped.length) {
@@ -527,35 +873,35 @@
       }).join('');
       html += '<details><summary>被拒收的 ' + res.dropped.length + ' 个节点</summary><ul class="ev">' + items + '</ul></details>';
     }
-    LOG.info('内核判定', res.conflicts.length + ' 处冲突 · ' + res.stats.nodes + ' 个节点 · 拒收 ' + res.dropped.length);
     out.innerHTML = html;
+    return res;
   }
 
   $('ai').addEventListener('click', function () {
     var btn = this;
     var text = $('text').value.trim();
     if (!text) {
-      showError('先贴原文或选择一个文件。');
+      notice('先贴原文或选择一个文件。');
       $('text').focus();
       return;
     }
     if (text.length > 20000) {
-      showError('超过 2 万字，请分章送检：一次一章，效果最好。');
+      notice('超过 2 万字，请分章送检：一次一章，效果最好。');
       return;
     }
+    if (text.length < 30) LOG.warn('原文偏短，可能抽不出内容', text.length + ' 字：' + text);
     btn.disabled = true;
     btn.textContent = 'AI 抽取中…';
     out.innerHTML = '<div class="working">正在请模型抽取中间语言，通常需要 10–40 秒</div>';
     extractWithAI(text).then(function (ir) {
       $('ir').value = JSON.stringify(ir, null, 2);
       $('irPanel').open = true;
-      runWith(ir);
+      var res = runWith(ir, 'AI 抽取');
       save();
-      toast('抽取完成，已在本地判定');
+      if (res.stats.nodes === 0) toast('抽取完成，但没抽到内容');
+      else toast('抽取完成，已在本地判定');
       if (out.scrollIntoView) out.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }).catch(function (e) {
-      showError(e.message || String(e));
-    }).finally(function () {
+    }).catch(failAi).finally(function () {
       btn.disabled = false;
       btn.textContent = 'AI 抽取并检查';
     });
@@ -563,17 +909,17 @@
 
   $('run').addEventListener('click', function () {
     var raw = $('ir').value.trim();
-    if (!raw) return showError('还没有 IR。点上面的「AI 抽取并检查」，或手动粘贴 JSON。');
+    if (!raw) return notice('还没有 IR。点上面的「AI 抽取并检查」，或手动粘贴 JSON。');
     var ir;
     try {
       ir = JSON.parse(raw);
     } catch (e) {
-      return showError('JSON 解析失败：' + e.message + '\n\n常见原因：AI 输出里带了说明文字，只保留最外层大括号里的内容。');
+      return showError('JSON 解析失败：' + e.message + '\n\n常见原因：AI 输出里带了说明文字，只保留最外层大括号里的内容。', raw.slice(0, 2000));
     }
     try {
-      runWith(ir);
+      runWith(ir, '手动 IR');
     } catch (e) {
-      return showError(e.message);
+      return showError(e.message, raw.slice(0, 2000));
     }
     save();
   });
@@ -587,7 +933,11 @@
     $('text').value = c.text;
     $('ir').value = JSON.stringify(c.ir, null, 2);
     countChars();
-    try { runWith(JSON.parse($('ir').value)); } catch (e) { showError(e.message); }
+    try {
+      runWith(JSON.parse($('ir').value), '样例 ' + c.id + '（' + c.name + '）');
+    } catch (e) {
+      showError(e.message);
+    }
   });
 
   function copyText(text, okMsg) {
@@ -636,9 +986,68 @@
   $('text').addEventListener('input', function () { countChars(); save(); });
   $('ir').addEventListener('input', save);
 
-  $('logCopy').addEventListener('click', function () { copyText(LOG.text(), '日志已复制'); });
+  /* 导出文件头部的环境信息。写进去的都是排查要用的，不含密钥。 */
+  function logMeta() {
+    var cfg = { baseUrl: '', model: '', key: '' };
+    try { cfg = readCfg(); } catch (e) { /* 忽略 */ }
+    var lines = [];
+    lines.push('应用 chaincheck v' + CC.VERSION + ' · 契约 v' + CC.CONTRACT_VERSION);
+    lines.push('页面 ' + String(location.href));
+    lines.push('UA ' + navigator.userAgent);
+    if (window.ChainBridge && window.ChainBridge.info) {
+      try { lines.push('原生 ' + window.ChainBridge.info()); } catch (e) { lines.push('原生 取不到：' + e.message); }
+    } else {
+      lines.push('原生 浏览器模式（无原生桥）');
+    }
+    lines.push('接口 ' + (cfg.baseUrl || '（未填）') +
+      ' · 模型 ' + (cfg.model || '（未填）') +
+      ' · Key ' + maskKey(cfg.key || ''));
+    lines.push('当前原文 ' + ($('text').value || '').trim().length + ' 字 · IR 框 ' + ($('ir').value || '').length + ' 字符');
+    return lines;
+  }
+
+  function logFileName() {
+    var d = new Date();
+    function p(n) { return n < 10 ? '0' + n : String(n); }
+    return 'chaincheck-' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' +
+      p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()) + '.log';
+  }
+
+  /* 存成 .log 文件交给用户，而不是让他复制一大段出来。 */
+  function exportLog() {
+    var text = LOG.text(logMeta());
+    var name = logFileName();
+    var path = '';
+    if (window.ChainBridge && window.ChainBridge.saveFile) {
+      try { path = window.ChainBridge.saveFile(name, text); } catch (e) { path = ''; }
+    }
+    if (path) {
+      $('logPath').textContent = '已保存：' + path;
+      LOG.info('日志已导出为文件', path + ' · ' + text.length + ' 字符 · ' + LOG.count() + ' 条');
+      toast('已保存：' + path);
+      return;
+    }
+    try {
+      var blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+      LOG.info('日志已下载', name + ' · ' + text.length + ' 字符 · ' + LOG.count() + ' 条');
+      toast('已下载 ' + name);
+      return;
+    } catch (e) {
+      copyText(text, '这台设备不能存文件，已复制，粘贴发我');
+    }
+  }
+
+  $('logFile').addEventListener('click', exportLog);
+  $('logCopy').addEventListener('click', function () { copyText(LOG.text(logMeta()), '日志已复制'); });
   $('logShare').addEventListener('click', function () {
-    var text = LOG.text();
+    var text = LOG.text(logMeta());
     if (window.ChainBridge && window.ChainBridge.share) {
       try { window.ChainBridge.share(text); return; } catch (e) { LOG.warn('原生分享不可用', e.message); }
     }
@@ -649,7 +1058,9 @@
   restore();
   countChars();
 
-  LOG.info('启动 chaincheck v' + CC.VERSION);
+  LOG.info('启动 chaincheck v' + CC.VERSION,
+    '契约 v' + CC.CONTRACT_VERSION + ' · 语料 ' + CASES.length + ' 篇 · 提示词 ' + PROMPT.length + ' 字符' +
+    '\n页面 ' + String(location.href));
   LOG.info('浏览器 ' + navigator.userAgent);
   if (window.ChainBridge) {
     try { LOG.info('原生 ' + window.ChainBridge.info()); } catch (e) { LOG.warn('原生桥不可用', e.message); }
@@ -658,7 +1069,7 @@
       if (crash) LOG.error('上次运行原生崩溃', crash);
     } catch (e) { /* 忽略 */ }
   } else {
-    LOG.info('浏览器模式：无原生桥，日志用「复制」');
+    LOG.info('浏览器模式：无原生桥，日志用「导出日志文件」或「复制」');
   }
 
   var hasKey = loadCfg();

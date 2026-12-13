@@ -53,7 +53,7 @@ function fakeResponse(payload, status) {
 async function main() {
   ok('内核已注入页面', () => {
     assert.ok(window.ChainKernel, 'window.ChainKernel 不存在');
-    assert.strictEqual(window.ChainKernel.VERSION, '0.4.0-alpha');
+    assert.strictEqual(window.ChainKernel.VERSION, '0.4.1-alpha');
   });
 
   ok('示例下拉里有全部语料', () => {
@@ -241,6 +241,86 @@ async function main() {
     await sleep(60);
     assert.ok(doc.querySelector('#out .err').textContent.indexOf('不是纯文本') !== -1, '没提示');
     assert.strictEqual($('text').value, '原有内容', '原文不该被覆盖');
+  });
+
+  /* ---------- 0.4.1：朋友测出来的那几个问题 ---------- */
+
+  ok('0 个节点不再报错，给中性说明', () => {
+    $('text').value = '今天天气不错，云很白。';
+    $('ir').value = JSON.stringify({ ir: 'chain-ir/0.1', terms: [], nodes: [] });
+    $('run').click();
+    assert.strictEqual(doc.querySelector('#out .err'), null, '不该出红块');
+    assert.ok(doc.querySelector('#out .notice'), '应出中性说明');
+    assert.ok($('out').textContent.indexOf('没有抽到可判定的内容') !== -1);
+  });
+
+  await okAsync('Key 填成模型名时当场拦下，一次请求都不发', async () => {
+    let called = false;
+    window.fetch = () => { called = true; return fakeResponse({}, 200); };
+    $('model').value = 'deepseek-flash';
+    $('apiKey').value = 'deepseek-flash';
+    $('text').value = '林昭今年二十六岁，是青崖宗的弟子。';
+    $('ai').click();
+    await sleep(40);
+    assert.strictEqual(called, false, '不该发出请求');
+    const err = doc.querySelector('#out .err');
+    assert.ok(err, '应显示错误');
+    assert.ok(err.textContent.indexOf('模型名') !== -1, '应点名"这一栏是模型名"');
+    assert.ok($('keyFp').textContent.indexOf('⚠') !== -1, 'Key 指纹行应标红');
+  });
+
+  await okAsync('一次失败只写一条 ERROR，并带上服务商看到的末尾 4 位', async () => {
+    $('logClear').click();
+    $('model').value = 'deepseek-chat';
+    $('apiKey').value = 'sk-0123456789abcdef0123456789abcdef';
+    window.fetch = () => fakeResponse(
+      '{"error":{"message":"Authentication Fails, Your api key: ****lash is invalid"}}', 401);
+    $('text').value = '林昭今年二十六岁。他今年三十岁。';
+    $('ai').click();
+    await sleep(80);
+    const log = $('logView').textContent;
+    const errs = (log.match(/ERROR /g) || []).length;
+    assert.strictEqual(errs, 1, '应只有 1 条 ERROR，实际 ' + errs);
+    assert.ok(log.indexOf('末尾是 lash') !== -1, '没把服务商回显的末 4 位带出来');
+  });
+
+  await okAsync('日志能导出成文件，带环境表头与完整请求内容，且不含明文 Key', async () => {
+    let saved = null;
+    window.ChainBridge = {
+      info: () => 'Android 15 (API 35) · 应用 0.4.1',
+      share: () => {},
+      takeCrash: () => '',
+      saveFile: (name, text) => { saved = { name, text }; return '下载/' + name; },
+    };
+    $('logFile').click();
+    assert.ok(saved, '没调用原生保存');
+    assert.ok(/^chaincheck-\d{8}-\d{6}\.log$/.test(saved.name), '文件名不对：' + saved.name);
+    assert.ok(saved.text.indexOf('=== 链检 ChainCheck 运行日志 ===') !== -1, '缺表头');
+    assert.ok(saved.text.indexOf('应用 chaincheck v' + window.ChainKernel.VERSION) !== -1, '表头缺版本');
+    assert.ok(saved.text.indexOf('本次请求的提示词（system）') !== -1, '日志里没有提示词全文');
+    assert.ok(saved.text.indexOf('林昭今年二十六岁。他今年三十岁。') !== -1, '日志里没有原文全文');
+    assert.ok(saved.text.indexOf('本次请求的原文（user）') !== -1, '日志里没有原文标题');
+    assert.ok(saved.text.indexOf('sk-0123456789abcdef0123456789abcdef') === -1, '日志里不该有完整 Key');
+    assert.ok($('logPath').textContent.indexOf('已保存：下载/') !== -1, '没告诉用户存哪了');
+  });
+
+  await okAsync('「测一下连接」能直接指出 401', async () => {
+    $('logClear').click();
+    let url = null;
+    window.fetch = (u) => { url = u; return fakeResponse('{"error":{"message":"bad key"}}', 401); };
+    $('testCfg').click();
+    await sleep(60);
+    assert.ok(url && url.indexOf('/chat/completions') !== -1, '没发出测试请求');
+    assert.ok($('logView').textContent.indexOf('连接测试失败') !== -1, '日志里没有测试结果');
+    assert.strictEqual($('testCfg').disabled, false, '按钮应恢复');
+  });
+
+  ok('判定日志写明 IR 来源', () => {
+    $('logClear').click();
+    const sel = $('samples');
+    sel.value = 'case-02';
+    sel.dispatchEvent(new window.Event('change'));
+    assert.ok($('logView').textContent.indexOf('来源：样例 case-02') !== -1, '日志里没写来源');
   });
 
   console.log('\n页面端到端通过 ' + pass + ' 项');
