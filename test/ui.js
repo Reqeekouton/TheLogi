@@ -323,6 +323,22 @@ async function main() {
     assert.ok($('logView').textContent.indexOf('来源：样例 case-02') !== -1, '日志里没写来源');
   });
 
+  await okAsync('没填完配置时是提示，不是错误，也不发请求', async () => {
+    $('logClear').click();
+    $('baseUrl').value = '';
+    $('apiKey').value = '';
+    $('text').value = '林昭今年二十六岁。';
+    let called = false;
+    window.fetch = () => { called = true; return fakeResponse({}, 200); };
+    $('ai').click();
+    await sleep(40);
+    assert.strictEqual(called, false, '不该发请求');
+    assert.ok(doc.querySelector('#out .notice'), '应是中性提示');
+    assert.strictEqual(doc.querySelector('#out .err'), null, '不该出红块');
+    assert.ok($('logView').textContent.indexOf('缺') !== -1, '应说清缺哪一项');
+    assert.strictEqual(($('logView').textContent.match(/ERROR /g) || []).length, 0, '不该记 ERROR');
+  });
+
   console.log('\n页面端到端通过 ' + pass + ' 项');
   window.close();
 }

@@ -670,8 +670,16 @@
 
   function extractWithAI(text) {
     var cfg = readCfg();
-    if (!cfg.baseUrl || !cfg.model || !cfg.key) {
-      return Promise.reject(new Error('还没配置 AI：先在「AI 设置」里填好接口地址、模型和 Key。'));
+    var miss = [];
+    if (!cfg.baseUrl) miss.push('接口地址');
+    if (!cfg.model) miss.push('模型');
+    if (!cfg.key) miss.push('Key');
+    if (miss.length) {
+      var e0 = new Error('还没配置 AI：缺 ' + miss.join('、') + '。点上面的「AI 设置」填好再试。');
+      e0.hint = 'notice';
+      e0.detail = '当前：接口 ' + (cfg.baseUrl || '（空）') + ' · 模型 ' + (cfg.model || '（空）') +
+        ' · Key ' + maskKey(cfg.key);
+      return Promise.reject(e0);
     }
     var bad = keyProblem(cfg);
     if (bad) {
@@ -780,8 +788,15 @@
   /* 一次失败只在这里记一次日志，界面与日志同源。 */
   function failAi(e) {
     var msg = (e && e.message) || String(e);
-    LOG.error('AI 调用失败',
-      msg + (e && e.detail ? '\n\n详情：\n' + e.detail : '') + (e && e.stack ? '\n\n' + e.stack : ''));
+    var detail = e && e.detail ? '\n\n详情：\n' + e.detail : '';
+    if (e && e.hint === 'notice') {
+      /* 没填完配置、还没发出去：这是提示，不是故障，更不该带堆栈。 */
+      LOG.warn('AI 未发出：' + msg, detail);
+      out.innerHTML = '<div class="notice">' + CC.esc(msg) + '</div>';
+      return;
+    }
+    var stack = (e && e.stack && !e.status && e.hint !== 'check-key') ? '\n\n' + e.stack : '';
+    LOG.error('AI 调用失败', msg + detail + stack);
     out.innerHTML = '<div class="err">' + CC.esc(msg) + '</div>';
     if (e && e.hint === 'check-key') {
       $('aiPanel').open = true;
