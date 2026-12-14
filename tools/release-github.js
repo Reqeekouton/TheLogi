@@ -90,7 +90,11 @@ function humanSize(n) {
 (async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.help) {
-    console.log(fs.readFileSync(__filename, 'utf8').split('*/')[0].replace(/^[\s\S]*?\/\*/, '').trim());
+    const header = fs.readFileSync(__filename, 'utf8').split('*/')[0]
+      .replace(/^[\s\S]*?\/\*\s*/, '')
+      .replace(/^\s*\* ?/gm, '')
+      .trim();
+    console.log(header);
     return;
   }
 
