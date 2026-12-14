@@ -73,6 +73,9 @@ function humanSize(n) {
   const version = args.version || pkgVersion();
   if (!version) throw new Error('读不到版本号：用 -v 指定，或检查 package.json');
   if (!args.base) throw new Error('缺少 --base（APK 下载地址的前缀，例如 https://xxx.pages.dev）');
+  if (!/^https:\/\//i.test(String(args.base).trim())) {
+    throw new Error('--base 必须以 https:// 开头（例如 https://xxx.pages.dev）');
+  }
 
   let apkPath = args.apk;
   if (!apkPath) {

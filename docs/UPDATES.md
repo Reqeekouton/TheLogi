@@ -1,14 +1,35 @@
-# 更新检测怎么搭（Cloudflare Pages / R2）
+# 更新检测：latest.json 方案与实现路径
 
-App 的更新检测读一份静态的 `latest.json`，按 `versionCode` 比较，只提示、只跳系统浏览器下载；**不内置下载、不静默安装**。
+> 适用于 1.0.1-alpha 起的 APK。仓库里的代码、测试、生成脚本已经就绪；
+> 剩下的是把清单托管出去，再把它告诉 App。托管沿用之前定的 **Cloudflare Pages**（R2 也行）。
 
-## 更新清单长这样
+## 一、方案
+
+### 1. 整条链路
+
+```
+发布机（本仓库）                        Cloudflare Pages / R2              手机 App
+bash android/build.sh --deploy    →    latest.json                   →   启动自动查（成功后 24h 内不重复）
+node tools/publish-update.js           chaincheck-<版本>.apk             设置里手动查
+（固定一个 https 地址）                 fetch 清单 → 比 versionCode
+                                                                        更大 → 提示 + 「去下载」
+                                                                        → 系统浏览器 → 系统安装
+```
+
+原则：
+
+- 只比 `versionCode`（整数）。不大于本机的一律忽略，防降级。
+- 只提示、只跳系统浏览器下载；APK 由系统安装器安装（签名不一致会直接装不上）。
+- 清单是纯静态文件、固定 URL，没有后端、没有数据库。
+- 更新检测失败（没网、清单 404、JSON 坏了）只写日志，不影响 App 正常使用。
+
+### 2. latest.json 字段
 
 ```json
 {
   "versionCode": 12,
   "versionName": "1.0.2-alpha",
-  "url": "https://你的域名/chaincheck-1.0.2-alpha.apk",
+  "url": "https://<你的域名>/chaincheck-1.0.2-alpha.apk",
   "size": 206000,
   "sha256": "……",
   "notes": "这一版改了什么",
@@ -17,59 +38,107 @@ App 的更新检测读一份静态的 `latest.json`，按 `versionCode` 比较�
 }
 ```
 
-- 比较只用 `versionCode`（整数）；不大于本地的忽略，防降级。
-- `versionCode < minVersionCode` 时 App 显示「必须更新」的更强提示（仍然只是提示）。
+| 字段 | 必需 | 客户端怎么用 |
+| --- | --- | --- |
+| `versionCode` | 是 | **唯一参与比较的字段**。不是有效正整数 → 整份清单判错；不大于本机 → 已是最新 |
+| `versionName` | 建议 | 横幅、设置里显示的新版本名 |
+| `url` | 是 | 「去下载」交给系统浏览器；只接受 http / https |
+| `notes` | 否 | 设置页显示原文 |
+| `size` | 否 | 供人工核对；App 当前不显示 |
+| `sha256` | 否 | 供人工核对；App 当前不校验（真正兜底的是安卓签名校验） |
+| `minVersionCode` | 否 | 预留字段，1.0.1-alpha 不读取，先别依赖 |
+| `publishedAt` | 否 | 发布日期，供人看 |
 
-## 生成清单
+客户端行为（`web/src/lib/update.js`）：
+
+- 清单地址必须是 `https://`；没配置地址时不发请求，显示「未配置更新地址」。
+- 启动时自动查，手动查不受限制；自动查成功后 24 小时内不重复。
+- 请求 5 秒超时，`cache: 'no-store'`；HTTP 失败、不是 JSON、没有有效 `versionCode` 都只记日志。
+- 发现新版本：第一页出横幅，设置页显示版本和说明；同版本点掉后不再弹（`dismissedCode` 记在 `chaincheck.update.v1`），更高版本会重新弹。
+- 下载：优先调 `ChainBridge.open()` 交给系统浏览器，备选 `window.open()`。
+
+### 3. 托管（Cloudflare Pages，首选）
+
+1. Cloudflare 控制台 → Workers & Pages → 创建 → Pages → **Direct Upload**（不需要连 Git）。
+2. 项目名例如 `chaincheck-updates`；部署后地址是 `https://chaincheck-updates.pages.dev`。
+3. 上传 `dist/update/` 里的两个文件（`latest.json` 和 APK）。
+4. 清单地址 = `https://chaincheck-updates.pages.dev/latest.json`。
+5. 以后更新：重新生成 `dist/update/`，在同一个项目里再上传一次（覆盖）。每次上传是一个新部署。
+
+可选命令行：`npx wrangler pages deploy dist/update --project-name chaincheck-updates`
+（需要 `wrangler login` 或 `CLOUDFLARE_API_TOKEN`；这里没实测）。
+
+备选 **Cloudflare R2**：建桶 → 打开 Public access（或绑定自定义域名）→ 把两个文件传到桶根目录 → 清单地址为 `https://<公开域名>/latest.json`。用 R2 时建议给 `latest.json` 配 `Cache-Control: no-cache`，改完立刻生效。
+
+### 4. 地址写在哪
+
+- **现装的 1.0.1-alpha**：设置 → 关于与更新 → 更新地址，填 `…/latest.json`，保存。马上生效，不用重装。
+- **以后发的新 APK**：把地址写进 `web/src/lib/update.js` 的 `DEFAULT_MANIFEST_URL`，重新构建；装上的人开箱就能自动查。设置里填的地址仍然优先。
+- 当前仓库里 `DEFAULT_MANIFEST_URL` 还是空字符串，等托管域名定下来再填。
+
+## 二、实现路径（从现在到能用）
+
+**仓库侧已经完成**：客户端检测、设置里的地址与手动查、Android 桥（`open` / `versionCode`）、生成脚本 `tools/publish-update.js`、界面测试。
+
+**还没做的**：建 Cloudflare 项目并上传（要你的账号）、把最终域名写进默认地址、真机冒烟。
+
+### 第 1 步：生成清单
 
 ```bash
-bash android/build.sh --deploy
-node tools/publish-update.js --base https://你的域名 \
-  --notes docs/RELEASE-1.0.2-alpha.md
+bash android/build.sh --deploy        # 已有 release/chaincheck-1.0.1-alpha.apk 时可跳过
+node tools/publish-update.js \
+  --base https://chaincheck-updates.pages.dev \
+  --notes-file docs/RELEASE-1.0.1-alpha.md
 ```
 
-产物在 `dist/update/`：
+产物在 `dist/update/`：`latest.json`（`versionCode` 从 `AndroidManifest.xml` 读，`size` / `sha256` 从 APK 算）+ APK。
 
-- `latest.json`
-- `chaincheck-<版本>.apk`
+这一份的 `versionCode` 是 11，与现在的 1.0.1-alpha 相同，所以装上后查出来应该是「已是最新」——正常。
 
-脚本会从 `AndroidManifest.xml` 读 `versionCode`，从 APK 算 sha256 与大小。
+### 第 2 步：建 Pages、上传、核对
 
-## 上传到 Cloudflare
+按上面「3. 托管」建项目并上传 `dist/update/` 的内容，然后用浏览器打开：
 
-### 方式 A：Cloudflare Pages（最简单）
+- `https://chaincheck-updates.pages.dev/latest.json` → 能看到 JSON；
+- JSON 里的 `url` → 能下载到 APK。
 
-1. 登录 Cloudflare 控制台 → Workers & Pages → 创建 → Pages → **Direct Upload**（不需要 Git 连接）。
-2. 项目名填一个，例如 `chaincheck-updates`；上传 `dist/update/` 目录里的两个文件。
-3. 部署后得到 `https://chaincheck-updates.pages.dev`。
-4. 清单地址就是 `https://chaincheck-updates.pages.dev/latest.json`。
+### 第 3 步：在手机上验证
 
-以后更新：重新生成 `dist/update/`，在同一个 Pages 项目里再上传一次（覆盖这两个文件）。
+1. 打开 App → 设置 → 关于与更新 → 更新地址，填 `https://chaincheck-updates.pages.dev/latest.json`，保存。
+2. 点「检查更新」，应显示「已是最新」。
+3. 验证「发现新版本」：临时把清单的 `versionCode` 改成 12（`url` 仍指向现有 APK），另放在同一个 Pages 项目的 `test/latest.json`，把手机上的地址改成它。确认第一页出现横幅、点「去下载」能拉起系统浏览器。验证完把手机地址换回正式清单。
+4. 再开一次 App：自动查不会立即重复请求（24 小时节流）；关掉网络再手动查应只报失败、不影响使用。
 
-### 方式 B：Cloudflare R2
+### 第 4 步：把默认地址写死（留给下一版）
 
-1. R2 → 创建存储桶，例如 `chaincheck-updates`。
-2. 打开 Public access（或绑定自定义域名）。
-3. 上传 `dist/update/` 里的两个文件到桶根目录。
-4. 清单地址为 `https://<公开访问域名>/latest.json`。
+改 `web/src/lib/update.js` 的 `DEFAULT_MANIFEST_URL` 为最终清单地址，下一版构建时会带上。
+现在这版也可以不写死：老用户手动填一次地址即可。
 
-## 把地址告诉 App
+### 以后每次发版
 
-两种办法任选：
+1. 改 `android/AndroidManifest.xml`（`versionCode` 加 1、`versionName`）和 `package.json` 的 `version`。
+2. `bash android/build.sh --deploy`
+3. `node tools/publish-update.js --base https://你的域名 --notes-file docs/RELEASE-<版本>.md`
+4. 把 `dist/update/` 里的 `latest.json` 和新 APK 上传到同一个 Pages 项目。
+5. 浏览器确认 `latest.json` 的 `versionCode` 已变；App 启动自动查或手动查应命中。
 
-1. **写死默认地址**：改 `web/src/lib/update.js` 的 `DEFAULT_MANIFEST_URL`，然后重新打 APK；
-2. **设置里改**：App 的「设置 → 关于与更新 → 更新地址」填清单地址并保存（存本机，方便测试）。
+### 回滚
 
-两处都没有时，App 显示「未配置更新地址」，不会去请求任何地址。
+- **新包有问题**：重新上传上一版的 `latest.json`（`versionCode` 更小），App 不会提示降级。已经装了坏版本的人，需要等一个 `versionCode` 更高的修复包覆盖安装。
+- **清单本身坏了**：App 只显示检查失败，不影响使用；修好 JSON 重新上传即可。
 
-## 安全检查
+## 三、验收清单
 
-- 清单地址必须是 `https://`；`http://` 会被拒绝。
-- 下载由系统浏览器完成，安装由系统完成；**APK 必须与已安装版本同签名**（Android 只允许同签名覆盖安装）。
-- 所以 `android/debug.keystore` 要备份好；签名变了老用户只能卸载重装。
-- 清单里的 `sha256` 是给人工核对用的；真正的兜底是安卓的签名校验。
+- [ ] 浏览器打开清单地址看到合法 JSON，`url` 能下载到 APK。
+- [ ] App 里保存地址并手动检查 →「已是最新」（versionCode 等于本机）。
+- [ ] 临时清单 versionCode 更大 → 第一页出现横幅；「去下载」拉起系统浏览器。
+- [ ] 断网时检查 → 只报失败并写日志，其他功能可用。
+- [ ] 覆盖安装新 APK 成功（同签名）。
 
-## 验证清单（真机）
+## 四、安全红线
 
-在浏览器里打开 `https://你的域名/latest.json`，能看到 JSON 说明地址可用。
-在 App 里「设置 → 关于与更新 → 检查更新」应提示新版本；「去下载」会拉起系统浏览器。
+- 清单与 APK 都用 https；清单里不放任何密钥。
+- 下载交系统浏览器，安装交系统；App 不下载、不静默安装。
+- APK 必须与已安装版本同签名（`android/debug.keystore`）——这个 key 要备份；换签名老用户只能卸载重装。
+- `sha256` 只给人工核对，真正的兜底是安卓签名校验。
+- 这是「提醒更新」，不是强制更新；`minVersionCode` 当前没有强制逻辑。
