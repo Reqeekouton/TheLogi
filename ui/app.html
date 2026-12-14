@@ -19,7 +19,7 @@
     <label>服务商</label>
     <select id="provider">
       <option value="">选择预设…</option>
-      <option value="deepseek" data-base="https://api.deepseek.com/v1" data-model="deepseek-flash">DeepSeek</option>
+      <option value="deepseek" data-base="https://api.deepseek.com" data-model="deepseek-flash">DeepSeek</option>
       <option value="openai" data-base="https://api.openai.com/v1" data-model="gpt-4.1-mini">OpenAI</option>
       <option value="dashscope" data-base="https://dashscope.aliyuncs.com/compatible-mode/v1" data-model="qwen3.8-flash">阿里百炼</option>
       <option value="moonshot" data-base="https://api.moonshot.cn/v1" data-model="kimi-k3.1-pro">Kimi（月之暗面）</option>
@@ -28,8 +28,8 @@
       <option value="custom">其他 / 自建</option>
     </select>
 
-    <label>接口地址（OpenAI 兼容，末尾到 /v1 即可）</label>
-    <input type="url" id="baseUrl" placeholder="https://api.deepseek.com/v1" autocomplete="off" spellcheck="false">
+    <label>接口地址（OpenAI 兼容，照服务商文档给的 base_url 填）</label>
+    <input type="url" id="baseUrl" placeholder="https://api.deepseek.com" autocomplete="off" spellcheck="false">
 
     <label>模型</label>
     <input type="text" id="model" placeholder="deepseek-flash" autocomplete="off" spellcheck="false">

@@ -115,7 +115,7 @@ async function main() {
     const sel = $('provider');
     sel.value = 'deepseek';
     sel.dispatchEvent(new window.Event('change'));
-    assert.strictEqual($('baseUrl').value, 'https://api.deepseek.com/v1');
+    assert.strictEqual($('baseUrl').value, 'https://api.deepseek.com');
     assert.strictEqual($('model').value, 'deepseek-flash');
   });
 
@@ -142,7 +142,7 @@ async function main() {
 
     const captured = calls[0];
     assert.ok(captured, '没有发出请求');
-    assert.strictEqual(captured.url, 'https://api.deepseek.com/v1/chat/completions');
+    assert.strictEqual(captured.url, 'https://api.deepseek.com/chat/completions');
     assert.strictEqual(captured.opts.headers.Authorization, 'Bearer sk-test-123');
     const body = JSON.parse(captured.opts.body);
     assert.strictEqual(body.model, 'deepseek-flash');
@@ -354,7 +354,7 @@ async function main() {
   await okAsync('AI 复核意见会并进卡片', async () => {
     $('logClear').click();
     $('useReview').checked = true;
-    $('baseUrl').value = 'https://api.deepseek.com/v1';
+    $('baseUrl').value = 'https://api.deepseek.com';
     $('model').value = 'deepseek-flash';
     $('apiKey').value = 'sk-0123456789abcdef0123456789abcdef';
     $('saveCfg').click();
