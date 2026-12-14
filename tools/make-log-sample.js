@@ -65,7 +65,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await sleep(60);
 
   /* 2. 改对 Key，来一次真实的 401 */
-  $('model').value = 'deepseek-chat';
+  $('model').value = 'deepseek-flash';
   $('apiKey').value = 'sk-demo0123456789abcdef0123456789ab';
   $('ai').click();
   await sleep(80);

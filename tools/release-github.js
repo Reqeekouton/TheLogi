@@ -9,6 +9,7 @@
  *   node tools/release-github.js --notes-file docs/NOTES-1.0.0-alpha.md
  *   node tools/release-github.js --draft                # 先存草稿，人工检查后再公开
  *   node tools/release-github.js --prerelease=false     # 当正式版发（默认 alpha/beta 算预发布）
+ *   node tools/release-github.js --keep-notes           # 只换附件，不动已有说明与标题
  *
  * 默认行为：
  *   - 版本从 package.json 的 version 读
@@ -65,7 +66,7 @@ async function gh(url, opts) {
 }
 
 function parseArgs(argv) {
-  const out = { version: '', apk: '', notes: '', notesFile: '', draft: false, prerelease: null };
+  const out = { version: '', apk: '', notes: '', notesFile: '', draft: false, prerelease: null, keepNotes: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '-v' || a === '--version') { out.version = argv[++i] || ''; continue; }
@@ -73,6 +74,7 @@ function parseArgs(argv) {
     if (a === '-n' || a === '--notes') { out.notes = argv[++i] || ''; continue; }
     if (a === '--notes-file') { out.notesFile = argv[++i] || ''; continue; }
     if (a === '--draft') { out.draft = true; continue; }
+    if (a === '--keep-notes') { out.keepNotes = true; continue; }
     if (a === '--prerelease') { out.prerelease = true; continue; }
     if (a === '--prerelease=false') { out.prerelease = false; continue; }
     if (a === '-h' || a === '--help') { out.help = true; continue; }
@@ -151,10 +153,14 @@ function humanSize(n) {
 
   console.log('2/4 写入 Release 说明');
   if (release) {
-    release = await gh('/repos/' + REPO + '/releases/' + release.id, {
-      method: 'PATCH',
-      body: JSON.stringify({ name: version, body: notes, prerelease: prerelease, draft: args.draft }),
-    });
+    if (args.keepNotes) {
+      console.log('    保持原说明与标题不变');
+    } else {
+      release = await gh('/repos/' + REPO + '/releases/' + release.id, {
+        method: 'PATCH',
+        body: JSON.stringify({ name: version, body: notes, prerelease: prerelease, draft: args.draft }),
+      });
+    }
   } else {
     release = await gh('/repos/' + REPO + '/releases', {
       method: 'POST',

@@ -116,7 +116,7 @@ async function main() {
     sel.value = 'deepseek';
     sel.dispatchEvent(new window.Event('change'));
     assert.strictEqual($('baseUrl').value, 'https://api.deepseek.com/v1');
-    assert.strictEqual($('model').value, 'deepseek-chat');
+    assert.strictEqual($('model').value, 'deepseek-flash');
   });
 
   ok('设置能存进本地', () => {
@@ -124,7 +124,7 @@ async function main() {
     $('saveCfg').click();
     const saved = JSON.parse(window.localStorage.getItem('chaincheck.ai'));
     assert.strictEqual(saved.key, 'sk-test-123');
-    assert.strictEqual(saved.model, 'deepseek-chat');
+    assert.strictEqual(saved.model, 'deepseek-flash');
   });
 
   await okAsync('AI 抽取：带提示词请求、解析 JSON、本地判定', async () => {
@@ -145,7 +145,7 @@ async function main() {
     assert.strictEqual(captured.url, 'https://api.deepseek.com/v1/chat/completions');
     assert.strictEqual(captured.opts.headers.Authorization, 'Bearer sk-test-123');
     const body = JSON.parse(captured.opts.body);
-    assert.strictEqual(body.model, 'deepseek-chat');
+    assert.strictEqual(body.model, 'deepseek-flash');
     assert.ok(body.messages[0].content.indexOf('约束抽取器') !== -1, 'system 里应该是抽取提示词');
     assert.strictEqual(body.messages[1].content, CASES[0].text, 'user 里应该是原文');
     assert.strictEqual(body.temperature, 0);
@@ -278,7 +278,7 @@ async function main() {
 
   await okAsync('一次失败只写一条 ERROR，并带上服务商看到的末尾 4 位', async () => {
     $('logClear').click();
-    $('model').value = 'deepseek-chat';
+    $('model').value = 'deepseek-flash';
     $('apiKey').value = 'sk-0123456789abcdef0123456789abcdef';
     window.fetch = () => fakeResponse(
       '{"error":{"message":"Authentication Fails, Your api key: ****lash is invalid"}}', 401);
@@ -355,7 +355,7 @@ async function main() {
     $('logClear').click();
     $('useReview').checked = true;
     $('baseUrl').value = 'https://api.deepseek.com/v1';
-    $('model').value = 'deepseek-chat';
+    $('model').value = 'deepseek-flash';
     $('apiKey').value = 'sk-0123456789abcdef0123456789abcdef';
     $('saveCfg').click();
     window.localStorage.removeItem('chaincheck.memory.v1');

@@ -19,11 +19,11 @@
     <label>服务商</label>
     <select id="provider">
       <option value="">选择预设…</option>
-      <option value="deepseek" data-base="https://api.deepseek.com/v1" data-model="deepseek-chat">DeepSeek</option>
-      <option value="openai" data-base="https://api.openai.com/v1" data-model="gpt-4o-mini">OpenAI</option>
-      <option value="dashscope" data-base="https://dashscope.aliyuncs.com/compatible-mode/v1" data-model="qwen-plus">阿里百炼</option>
-      <option value="moonshot" data-base="https://api.moonshot.cn/v1" data-model="moonshot-v1-32k">Moonshot</option>
-      <option value="zhipu" data-base="https://open.bigmodel.cn/api/paas/v4" data-model="glm-4-flash">智谱</option>
+      <option value="deepseek" data-base="https://api.deepseek.com/v1" data-model="deepseek-flash">DeepSeek</option>
+      <option value="openai" data-base="https://api.openai.com/v1" data-model="gpt-4.1-mini">OpenAI</option>
+      <option value="dashscope" data-base="https://dashscope.aliyuncs.com/compatible-mode/v1" data-model="qwen3.8-flash">阿里百炼</option>
+      <option value="moonshot" data-base="https://api.moonshot.cn/v1" data-model="kimi-k3.1-pro">Kimi（月之暗面）</option>
+      <option value="zhipu" data-base="https://open.bigmodel.cn/api/paas/v4" data-model="glm-5.3-flash">智谱</option>
       <option value="openrouter" data-base="https://openrouter.ai/api/v1" data-model="">OpenRouter</option>
       <option value="custom">其他 / 自建</option>
     </select>
@@ -32,7 +32,7 @@
     <input type="url" id="baseUrl" placeholder="https://api.deepseek.com/v1" autocomplete="off" spellcheck="false">
 
     <label>模型</label>
-    <input type="text" id="model" placeholder="deepseek-chat" autocomplete="off" spellcheck="false">
+    <input type="text" id="model" placeholder="deepseek-flash" autocomplete="off" spellcheck="false">
 
     <label>API Key</label>
     <input type="password" id="apiKey" placeholder="sk-..." autocomplete="off" spellcheck="false">

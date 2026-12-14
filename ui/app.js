@@ -218,7 +218,7 @@
   }
 
   /* 模型名的形状。填错栏位时靠它认出来。 */
-  var MODEL_PAT = /^(deepseek|gpt|o[1-9]|qwen|glm|moonshot|claude|gemini|llama|mistral|doubao|ernie|hunyuan|baichuan|yi)[\w.\-]*$/i;
+  var MODEL_PAT = /^(deepseek|gpt|o[1-9]|qwen|glm|moonshot|kimi|claude|gemini|llama|mistral|doubao|ernie|hunyuan|baichuan|yi)[\w.\-]*$/i;
 
   /* 返回拦下的理由；空串表示这一栏看着没问题。 */
   function keyProblem(cfg) {
