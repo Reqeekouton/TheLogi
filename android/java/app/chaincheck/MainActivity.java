@@ -159,6 +159,50 @@ public class MainActivity extends Activity {
             return "Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ") · 应用 " + ver;
         }
 
+        /** 主题切换时同步 WebView 背景色（#RRGGBB）。 */
+        @JavascriptInterface
+        public void setBackground(final String hex) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        web.setBackgroundColor(Color.parseColor(hex));
+                    } catch (Exception ignored) {
+                    }
+                }
+            });
+        }
+
+        /** 用系统浏览器打开链接（更新检测的「去下载」）。只接受 http/https。 */
+        @JavascriptInterface
+        public void open(final String url) {
+            final String u = url == null ? "" : url.trim();
+            if (!(u.startsWith("https://") || u.startsWith("http://"))) return;
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u)));
+                    } catch (Exception e) {
+                        Log.w(TAG, "无法打开链接", e);
+                    }
+                }
+            });
+        }
+
+        /** 当前安装包的 versionCode，更新检测用它比较版本。 */
+        @JavascriptInterface
+        public int versionCode() {
+            try {
+                if (Build.VERSION.SDK_INT >= 28) {
+                    return (int) getPackageManager().getPackageInfo(getPackageName(), 0).getLongVersionCode();
+                }
+                return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+            } catch (Exception e) {
+                return 0;
+            }
+        }
+
         @JavascriptInterface
         public void share(final String text) {
             runOnUiThread(new Runnable() {

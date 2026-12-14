@@ -1,0 +1,161 @@
+/*
+ * 更新检测：读一份 latest.json 清单，比较 versionCode。
+ * 清单托管在 Cloudflare Pages / R2 的静态文件上，不走 GitHub Releases。
+ * 只比较版本号、只显示提示、只跳系统浏览器下载；不内置下载、不静默安装。
+ */
+import { state, toast } from '../store.js';
+import { LOG } from './log.js';
+
+const KEY = 'chaincheck.update.v1';
+const URL_KEY = 'chaincheck.update.url';
+const DAY = 24 * 60 * 60 * 1000;
+
+/*
+ * 默认清单地址。
+ * Cloudflare Pages / R2 建好、拿到域名后填这里（例如 https://chaincheck.pages.dev/latest.json）。
+ * 留空时，设置里可以手动填地址；两处都没有就显示「未配置更新地址」。
+ */
+export const DEFAULT_MANIFEST_URL = '';
+
+function readStore() {
+  try {
+    const d = JSON.parse(localStorage.getItem(KEY) || '{}');
+    if (d && typeof d === 'object') return d;
+  } catch (e) { /* 忽略 */ }
+  return {};
+}
+
+function writeStore(d) {
+  try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) { /* 忽略 */ }
+}
+
+export function getManifestUrl() {
+  let u = '';
+  try { u = localStorage.getItem(URL_KEY) || ''; } catch (e) { u = ''; }
+  return String(u || DEFAULT_MANIFEST_URL || '').trim();
+}
+
+export function setManifestUrl(u) {
+  const v = String(u || '').trim();
+  try {
+    if (v) localStorage.setItem(URL_KEY, v);
+    else localStorage.removeItem(URL_KEY);
+  } catch (e) { /* 忽略 */ }
+  state.update.manifestUrl = getManifestUrl();
+  return v;
+}
+
+export function currentVersionCode() {
+  if (window.ChainBridge && window.ChainBridge.versionCode) {
+    try {
+      const v = Number(window.ChainBridge.versionCode());
+      if (v > 0) return v;
+    } catch (e) { /* 忽略 */ }
+  }
+  return typeof __VERSION_CODE__ !== 'undefined' ? Number(__VERSION_CODE__) : 0;
+}
+
+export function currentVersionName() {
+  return typeof __APP_VERSION__ !== 'undefined' ? String(__APP_VERSION__) : '';
+}
+
+export async function checkUpdate(opts) {
+  const auto = !!(opts && opts.auto);
+  const store = readStore();
+  const now = Date.now();
+  state.update.manifestUrl = getManifestUrl();
+
+  /* 启动时自动查：24 小时内不重复 */
+  if (auto && store.lastCheck && now - store.lastCheck < DAY) {
+    return state.update;
+  }
+
+  const url = state.update.manifestUrl;
+  if (!url) {
+    state.update.status = 'unconfigured';
+    state.update.message = '未配置更新地址';
+    return state.update;
+  }
+
+  state.update.status = 'checking';
+  state.update.message = '正在检查更新…';
+
+  try {
+    if (!/^https:\/\//i.test(url)) throw new Error('更新地址必须以 https:// 开头');
+
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 5000);
+    let res;
+    try {
+      res = await fetch(url, { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined });
+    } finally {
+      clearTimeout(timer);
+    }
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+
+    let data;
+    try { data = await res.json(); } catch (e) { throw new Error('清单不是合法 JSON'); }
+    const next = Number(data && data.versionCode);
+    if (!data || !Number.isFinite(next) || next <= 0) {
+      throw new Error('清单里没有有效的 versionCode');
+    }
+
+    store.lastCheck = now;
+    writeStore(store);
+    state.update.checkedAt = now;
+
+    const cur = currentVersionCode();
+    if (next > cur) {
+      state.update.status = 'new';
+      state.update.result = data;
+      state.update.message = '发现新版本 ' + (data.versionName || ('#' + next));
+      state.update.showBanner = Number(store.dismissedCode) !== next;
+      LOG.info('检查更新：发现新版本',
+        '本地 versionCode ' + cur + ' → ' + next + ' · ' + (data.versionName || '') +
+        '\n' + (data.notes || ''));
+    } else {
+      state.update.status = 'latest';
+      state.update.result = null;
+      state.update.showBanner = false;
+      state.update.message = '已是最新';
+      LOG.info('检查更新：已是最新', '本地 versionCode ' + cur + ' · 清单 ' + next);
+    }
+  } catch (e) {
+    state.update.status = 'error';
+    state.update.message = '检查更新失败：' + ((e && e.message) || e);
+    /* 启动时的失败只进日志，不打扰用户 */
+    LOG.info('检查更新没成功（' + (auto ? '自动' : '手动') + '）', String((e && e.message) || e));
+  }
+  return state.update;
+}
+
+export function dismissUpdateBanner() {
+  const r = state.update.result;
+  if (r) {
+    const s = readStore();
+    s.dismissedCode = Number(r.versionCode);
+    writeStore(s);
+  }
+  state.update.showBanner = false;
+}
+
+export function openUpdateUrl(url) {
+  const u = String(url || '').trim();
+  if (!/^https?:\/\//i.test(u)) {
+    toast('下载地址不合法');
+    return;
+  }
+  if (window.ChainBridge && window.ChainBridge.open) {
+    try {
+      window.ChainBridge.open(u);
+      return;
+    } catch (e) {
+      LOG.warn('原生打开链接失败，改用浏览器', String((e && e.message) || e));
+    }
+  }
+  try {
+    window.open(u, '_blank');
+  } catch (e) {
+    toast('打不开下载地址');
+  }
+}

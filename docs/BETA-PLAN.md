@@ -230,3 +230,16 @@ Alpha 的任务是证明「IR 能编译、能求解、能回溯到原句」，�
 
 所以 Beta 的验收标准不是「能查出多少」，而是
 **新增能力之后，那 15 篇语料的误报数仍然是 0**。
+
+---
+
+## 八、1.0.1-alpha 之后的待办
+
+- [x] **更新检测**：清单 `latest.json`（versionCode / sha256 / url / notes），启动自动查（24h 节流）+ 设置里手动查；「去下载」跳系统浏览器。步骤见 `docs/UPDATES.md`。
+- [ ] **更新检测真机冒烟**：Cloudflare Pages/R2 建好后，把清单地址填进 `web/src/lib/update.js` 的 `DEFAULT_MANIFEST_URL`（或设置里填），再在真机上点一次「检查更新」。
+- [ ] **CORS 实测**：在套壳 WebView 里用假 Key 对各家接口点一次「测一下连接」——读到 401 说明没被跨域拦；结果记进文档。以后有 Web 宿主再谈代理。
+- [ ] **换壳评估**：Capacitor / 新的原生 WebView 壳（本轮仍用手工 WebView 壳 + build.sh）。
+- [ ] **原生开发**：评估见 `docs/NATIVE-EVAL.md`，结论暂不启动；重估条件见该文。
+- [ ] **插件守门补强**：插件产出的 severity 只能 2/3（与 AI 复核同规则）；写 `docs/PACK-SPEC.md` 把插件格式定下来。
+- [ ] **旧前端收尾**：`ui/`、`test/ui.js`、`build.js` 在新界面稳定后退役（需项目负责人确认）。
+- [ ] **`tools/make-log-sample.js` 适配**：它用 jsdom 跑旧单文件页面，jsdom 不执行 module 脚本；要改成用 Vitest 或别的办法生成样例日志。

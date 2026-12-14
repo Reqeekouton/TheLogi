@@ -1,7 +1,8 @@
 # 链检 ChainCheck · alpha
 
 > **项目：逻辑与你 / TheLogi**（见仓库根目录 `README.md`）  
-> **本目录是它的 Alpha 初始测试版本，代号「链检 ChainCheck」。** 正式名称与发行版另行确定。
+> **本目录是它的 Alpha 初始测试版本，代号「链检 ChainCheck」。** 正式名称与发行版另行确定。  
+> **代码与文档由 AI 编程助手实现**，需求方向、设计取舍与验收由人类决定。
 
 长文的前后逻辑与设定一致性检查器。现在是一个装在安卓上的 App。
 
@@ -39,15 +40,15 @@
 ## 手机 APK
 
 ```bash
-android/build.sh --deploy     # 产物复制到 /sdcard/Download/DSH-Go/chaincheck-1.0.0-alpha.apk
+bash android/build.sh --deploy     # 产物复制到 /sdcard/Download/DSH-Go/chaincheck-<版本>.apk
 ```
 
-安装：文件管理器点开 APK，允许"安装未知应用"。要求 Android 5.0 以上。
+安装：文件管理器点开 APK，允许"安装未知应用"。要求 Android 7.0 以上（minSdk 24）。
 
 App 里第一次要配置 AI：
 
-- **服务商**：DeepSeek / OpenAI / 阿里百炼 / Moonshot / 智谱 / OpenRouter，或自建
-- **接口地址**：OpenAI 兼容，填到 `/v1` 为止
+- **服务商**：DeepSeek / OpenAI / 阿里百炼 / Kimi（月之暗面）/ 智谱 / OpenRouter，或自建
+- **接口地址**：OpenAI 兼容，照服务商文档给的 base_url 填（带不带 `/v1` 各家不同）
 - **模型**、**API Key**
 
 Key 只存本机，请求直连你填的服务商；原文只发给他，内核与报告全在本地跑。
@@ -56,7 +57,7 @@ Key 只存本机，请求直连你填的服务商；原文只发给他，内核�
 
 **日志（小范围测试用）**
 
-界面底部有「运行日志」面板，标题上会显示错误条数（红色）。点**「导出日志文件」**会把整份日志存成 `.log` 文件——Android 10 以上直接用 MediaStore 落到手机的「下载」目录，路径会显示在按钮下面，把那个文件发出去就行，不用手工复制一大段。
+底部「日志」页里有运行日志，标题上会显示错误条数（红色）。点**「导出日志文件」**会把整份日志存成 `.log` 文件——Android 10 以上直接用 MediaStore 落到手机的「下载」目录，路径会显示在按钮下面，把那个文件发出去就行，不用手工复制一大段。
 
 记的东西是按排查需要"打满"的：
 
@@ -139,18 +140,25 @@ kernel/             后端：只认 IR，不认 HTML，不做 I/O
   memory.js         记忆：跨篇 / 跨作品 / 跨类型的标注，只影响可信度
   adjudicate.js     AI 复核意见的守门与合并（AI 指路，内核定性）
   report.js         人话报告 + 分区 + 评测指标
-ui/                 前端：只认 Result，不碰判定
+ui/                 旧前端（迁移期保留）：只认 Result，不碰判定
   app.html          结构
   app.css           样式（独立文件）
   app.js            交互逻辑（独立文件）
   polyfill.js       旧机型兼容层（旧 WebView 的最小补丁）
+web/                新前端（Vue 3 + Vite）
+  index.html        入口页
+  src/main.js       挂载 #app；按顺序副作用导入内核 7 个文件
+  src/App.vue       底部导航 + 四个页面
+  src/views/        检查 / 报告 / 设置 / 日志
+  src/lib/          config / ai / session / update / theme / files / exportFile
+  src/styles/       tokens.css（日夜两套配色）+ app.css
 packs/lint.js       扩展包示例（预留接口的验收样本）
-test/               契约 52 项 / 语料 13 篇 / z3 交叉验证 / 页面 34 项
+test/               契约 52 项 / 语料 13 篇 / z3 交叉验证 / 界面 Vitest 39 项
 docs/               中间语言对照、Beta 施工单、项目说明
 android/            APK 外壳（MainActivity + 清单 + 五步构建脚本）
-tools/              发布与样例工具（走 GitHub API 的推送、日志样例生成）
-release/            入库的发布版 APK
-build.js            构建：dist/chaincheck.html（单文件）+ dist/app/（分文件）
+tools/              发布与样例工具（GitHub 推送、发 Release、日志样例）
+release/            本地发版暂存（不入库；APK 发到 GitHub Releases）
+build.js            旧构建（迁移期保留）：dist/chaincheck.html + dist/app/
 cli.js              命令行：node cli.js --eval test/corpus.json
 ```
 
@@ -159,14 +167,18 @@ cli.js              命令行：node cli.js --eval test/corpus.json
 ## alpha 验收：已经拿到的
 
 - [x] IR 能编译：产出的 SMT-LIB 被 z3 4.8 正确解析并求解
-- [x] 内核与 z3 **逐篇同构**：有硬矛盾 ⇔ unsat，10/10 一致
+- [x] 内核与 z3 **逐篇同构**：有硬矛盾 ⇔ unsat，13/13 一致
 - [x] 每处冲突可回溯：引文 + 节点 id + 行号
 - [x] 标注语料 16/16 全中，0 误报，干净样本不误伤（13 篇）
 - [x] 内核契约 52 项通过（纯函数纪律、接口形状、扩展包守门、Result 契约、确定性）
-- [x] 页面端到端 34 项通过（含 AI 请求构造、401 报错、文件读入、拒收伪造引文、日志与崩溃回读）
+- [x] 界面（Vue）测试 39 项通过（含 AI 请求构造、401 报错、文件读入、拒收伪造引文、日志与崩溃回读、更新检测）
 - [x] 可编译、可签名、可安装的 APK
 
 ## 1.0.0-alpha：公开 Alpha 版
+
+**下载**：[Releases 页面](https://github.com/Reqeekouton/TheLogi/releases/latest) 里的
+`chaincheck-1.0.0-alpha.apk`，Android 5.0 以上直接安装。
+APK 不进仓库，仓库里只有源码。
 
 这是第一个对外的版本。三件事一起做完了。
 
@@ -207,6 +219,39 @@ cli.js              命令行：node cli.js --eval test/corpus.json
 | `1.x` | Alpha 公开线；成体系的更新才进 `1.x` |
 | `2.x` | Beta |
 | `3.x` | Release |
+
+## 1.0.1-alpha：Vue 3 + Vite 界面 + 更新检测
+
+**下载**：[Releases 页面](https://github.com/Reqeekouton/TheLogi/releases) 里的 `chaincheck-1.0.1-alpha.apk`，Android 7.0 以上直接安装。
+
+这一次换掉的是「界面怎么搭」和「怎么更新」两件事。版本号仍在 1.x 的 Alpha 线内。
+
+**一、界面迁到 Vue 3 + Vite（H5 套壳 APK）。**
+
+- `web/` 下是新的 Vite 工程：`App.vue` + 四个页面（检查 / 报告 / 设置 / 日志）
+- 内核 7 个文件原样导入，一个字节没改；契约测试仍守 52 项
+- 单文件版与多文件版都保留：`dist/chaincheck.html`（APK 用，`file://` 单文件最稳）+ `dist/web/`（多文件，本地调试 / 未来 Web 宿主）
+- 浏览器基线改成 Chrome 84+（Android 7.0 起，minSdk 24）；老 WebView 会提示更新
+- 界面测试从 jsdom 迁到 **Vitest + @vue/test-utils**，39 项通过
+
+**二、界面重排。**
+
+- 底部导航四个 Tab：检查 / 报告 / 设置 / 日志
+- 三档主题：跟随系统 / 日间 / 夜间；日间用纸色暖白
+- 内容框（原文、IR）加大，设置里的输入框收紧
+- 中间语言 IR 移到「设置」页
+- 检查完自动跳到「报告」
+
+**三、更新检测。**
+
+- 启动时自动查（24 小时内不重复）+ 设置里手动「检查更新」
+- 清单 `latest.json` 托管在 Cloudflare Pages / R2，**不走 GitHub Releases**
+- 只比较 `versionCode`；不大于本地的忽略（防降级）
+- 「去下载」用系统浏览器打开下载地址，App 不内置下载、不静默安装
+- 清单地址默认写死在代码里，设置里也可以改
+- 生成清单的小工具：`tools/publish-update.js`，步骤见 `docs/UPDATES.md`
+
+原生开发的可行性评估写在 `docs/NATIVE-EVAL.md`：**结论是不启动**，列为待办。
 
 ## 0.5.0：从"硬匹配"到"人机一起判"
 

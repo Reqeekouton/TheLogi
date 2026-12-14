@@ -1,6 +1,6 @@
 {
   "name": "chaincheck",
-  "version": "1.0.0-alpha",
+  "version": "1.0.1-alpha",
   "private": true,
   "description": "长文设定一致性检测：AI 出中间语言，内核出判定",
   "main": "kernel/index.js",
@@ -8,9 +8,14 @@
     "check": "node cli.js",
     "test": "node test/contract.js && node cli.js --eval test/corpus.json",
     "verify": "node test/z3.js",
-    "test:ui": "node test/ui.js",
-    "all": "node test/contract.js && node cli.js --eval test/corpus.json && node test/z3.js && node test/ui.js",
-    "build": "node build.js",
+    "test:ui": "vitest run --config web/vitest.config.mjs",
+    "test:ui:legacy": "node test/ui.js",
+    "all": "node test/contract.js && node cli.js --eval test/corpus.json && node test/z3.js && npm run test:ui",
+    "dev": "vite --config web/vite.config.mjs",
+    "build:web": "vite build --mode web --config web/vite.config.mjs",
+    "build:single": "vite build --mode single --config web/vite.config.mjs",
+    "build": "npm run build:web && npm run build:single",
+    "build:legacy": "node build.js",
     "apk": "bash android/build.sh",
     "test:contract": "node test/contract.js"
   },
@@ -18,6 +23,12 @@
     "node": ">=18"
   },
   "devDependencies": {
-    "jsdom": "^31.2.0"
+    "jsdom": "^31.2.0",
+    "vite": "^8.4.3",
+    "@vitejs/plugin-vue": "^6.1.1",
+    "vite-plugin-singlefile": "^2.3.4",
+    "vitest": "^5.1.2",
+    "@vue/test-utils": "^2.6.0",
+    "vue": "^3.5.47"
   }
 }

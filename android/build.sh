@@ -31,10 +31,10 @@ if ! "$BT/aapt2" version >/dev/null 2>&1; then
 fi
 
 echo "1/6 生成前端产物"
-node "$ROOT/build.js"
+(cd "$ROOT" && npm run build:single --silent)
 rm -rf "$WORK"
 mkdir -p "$WORK/classes" "$WORK/assets" "$WORK/out"
-cp "$ROOT"/dist/app/* "$WORK/assets/"
+cp "$ROOT/dist/chaincheck.html" "$WORK/assets/app.html"
 echo "    资源：$(ls "$WORK/assets" | tr '\n' ' ')"
 
 echo "2/6 编译 Java"
@@ -44,7 +44,7 @@ javac -source 8 -target 8 -Xlint:-options \
   "$ROOT/android/java/app/chaincheck/MainActivity.java"
 
 echo "3/6 转 dex"
-"$BT/d8" --lib "$JAR" --min-api 21 --output "$WORK/out" \
+"$BT/d8" --lib "$JAR" --min-api 24 --output "$WORK/out" \
   $(find "$WORK/classes" -name '*.class')
 
 echo "4/6 打包资源与清单"
@@ -55,8 +55,8 @@ $QEMU "$BT/aapt2" link \
   --manifest "$ROOT/android/AndroidManifest.xml" \
   -A "$WORK/assets" \
   -R "$WORK/res.zip" \
-  --min-sdk-version 21 --target-sdk-version 34 \
-  --version-code 10 --version-name 1.0.0
+  --min-sdk-version 24 --target-sdk-version 34 \
+  --version-code 11 --version-name 1.0.1-alpha
 
 python3 - "$WORK/unsigned.apk" "$WORK/out/classes.dex" <<'PY'
 import shutil, sys, zipfile
@@ -97,17 +97,16 @@ PY
 ls -lh "$OUT" | awk '{print "  体积 " $5}'
 
 if [ "${1:-}" = "--deploy" ]; then
-  cp "$OUT" "/sdcard/Download/DSH-Go/chaincheck-1.0.0-alpha.apk"
-  echo "已复制到 /sdcard/Download/DSH-Go/chaincheck-1.0.0-alpha.apk"
+  VERSION="$(node -p "require('$ROOT/package.json').version" 2>/dev/null || true)"
+  [ -n "$VERSION" ] || VERSION="0.0.0"
+  cp "$OUT" "/sdcard/Download/DSH-Go/chaincheck-$VERSION.apk"
+  echo "已复制到 /sdcard/Download/DSH-Go/chaincheck-$VERSION.apk"
 
   # 本地发版暂存：release/ 不入库，APK 走 GitHub Releases（tools/release-github.js 从这里取）
-  VERSION="$(node -p "require('$ROOT/package.json').version" 2>/dev/null || true)"
-  if [ -n "$VERSION" ]; then
-    mkdir -p "$ROOT/release"
-    cp "$OUT" "$ROOT/release/chaincheck-$VERSION.apk"
-    echo "已暂存 release/chaincheck-$VERSION.apk（不入库）"
-    echo "发版：node tools/release-github.js --notes-file docs/RELEASE-$VERSION.md"
-  fi
+  mkdir -p "$ROOT/release"
+  cp "$OUT" "$ROOT/release/chaincheck-$VERSION.apk"
+  echo "已暂存 release/chaincheck-$VERSION.apk（不入库）"
+  echo "发版：node tools/release-github.js --notes-file docs/RELEASE-$VERSION.md"
 fi
 
 echo "完成：$OUT"

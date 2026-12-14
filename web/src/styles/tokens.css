@@ -1,0 +1,70 @@
+/*
+ * 日夜两套配色。实际生效的主题由 theme.js 写到 <html data-theme>。
+ * 深色沿用旧 ui/app.css 的值；亮色是纸色暖白。
+ */
+:root,
+html[data-theme="dark"] {
+  --bg: #121317;
+  --panel: #1b1d24;
+  --panel-2: #22252e;
+  --line: #2e323d;
+  --fg: #e9e9ec;
+  --dim: #9a9daa;
+  --muted: #8b8fa0;
+  --fg-2: #cfd2dc;
+  --fg-2-strong: #dfe2ea;
+  --fg-3: #b9bdcb;
+  --hard: #ff5c5c;
+  --mid: #f0a43c;
+  --weak: #7f9cf5;
+  --ok: #3ddc97;
+  --err-bg: #3a1d1d;
+  --err-line: #7a2d2d;
+  --err-fg: #ffb4b4;
+  --notice-bg: #1d2530;
+  --notice-line: #33475e;
+  --notice-fg: #cfe1f5;
+  --primary-bg: #e9e9ec;
+  --primary-fg: #14151a;
+  --toast-bg: #e9e9ec;
+  --toast-fg: #14151a;
+  --focus-line: #4a5170;
+  --banner-bg: #1f2a1e;
+  --banner-line: #3c5a37;
+  --banner-fg: #cfead3;
+  --tabbar-bg: #1b1d24;
+  color-scheme: dark;
+}
+
+html[data-theme="light"] {
+  --bg: #f7f3e9;
+  --panel: #fffdf6;
+  --panel-2: #efeadd;
+  --line: #ddd5c4;
+  --fg: #2b2820;
+  --dim: #7c7566;
+  --muted: #8a8372;
+  --fg-2: #4a4538;
+  --fg-2-strong: #33302a;
+  --fg-3: #5a5548;
+  --hard: #c8453a;
+  --mid: #a8690f;
+  --weak: #4c63b6;
+  --ok: #1f7a55;
+  --err-bg: #f6dedb;
+  --err-line: #d9a39c;
+  --err-fg: #7a1f17;
+  --notice-bg: #e8eef7;
+  --notice-line: #b9cbe0;
+  --notice-fg: #23405e;
+  --primary-bg: #2b2820;
+  --primary-fg: #fdfbf5;
+  --toast-bg: #2b2820;
+  --toast-fg: #fdfbf5;
+  --focus-line: #9a8f78;
+  --banner-bg: #e8f2e4;
+  --banner-line: #b6d3aa;
+  --banner-fg: #234a2c;
+  --tabbar-bg: #fffdf6;
+  color-scheme: light;
+}
