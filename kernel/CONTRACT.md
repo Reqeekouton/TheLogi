@@ -21,6 +21,31 @@ AI ──▶ 方言层 chain-ir/0.1（可换、可加）
 - **内核**只认内部模型，不认任何 IR 拼写。
 - **渲染器**只认 `Result`，不认内部模型。
 
+### 0.5 之后多出的两层
+
+```
+内核候选（机械、必中、可复现）
+   │  CC.adjudicate(result, review)   ← AI 通读上下文后的意见（数据，不是代码）
+   ▼
+带 AI 意见的冲突集
+   │  CC.memory.apply(result, mem, ctx)  ← 人的标注记忆
+   ▼
+带可信度的 Result ──▶ 分区渲染（需要处理 / 值得看一眼 / 仅供参考 / 已收起）
+```
+
+**分工的硬边界**（这是本项目最重要的一条产品规则）：
+
+| | AI 能做什么 | AI 不能做什么 |
+|---|---|---|
+| 判断 | 说这条成立 / 不成立 / 拿不准，说清为什么 | 把任何一条判成 1 级硬矛盾 |
+| 发现 | 提出内核没看见的问题 | 提出没有原文引文的问题 |
+| 影响 | 影响可信度 | 改变严重度、删除冲突 |
+
+- AI 提出的问题（`type: 'ai_finding'`）最高 **2 级**。1 级只能由内核规则给出。
+- AI 说"不是问题"时，冲突**不删**，只把可信度压下去，最后交给人拍板。
+- AI 的引文在原文里定位不到 → 整条丢弃（`review_finding_no_quote`），或依据作废（`review_quote_not_found`）。
+- **记忆只动可信度，不动严重度**。人标注"不是问题"的条目进 `hidden` 折叠区，不消失。
+
 ---
 
 ## 二、地基：不可插拔
@@ -53,7 +78,7 @@ AI ──▶ 方言层 chain-ir/0.1（可换、可加）
 |---|---|---|
 | `CC.VERSION` | `string` | 内核版本 |
 | `CC.IR_VERSION` | `string` | 默认方言版本 |
-| `CC.CONTRACT_VERSION` | `number` | 本契约版本，当前 `1` |
+| `CC.CONTRACT_VERSION` | `number` | 本契约版本，当前 `2` |
 | `CC.SEVERITY` | `{HARD:1,MISSING:2,WEAK:3}` | 严重度 |
 | `CC.SEVERITY_LABEL` | `{1,2,3}→string` | 中文名 |
 | `CC.KIND_LABELS` | `{kind}→string` | 节点类型名 |
@@ -89,7 +114,13 @@ ref def term target requires[] confidence`。
   stats: { nodes, dropped, conflicts, bySeverity: {1,2,3} },
   conflicts: [{ id, type, severity, severityLabel, source,
                 title, detail, suggestion,
+                keys,                       // 语义键，记忆与指纹用
+                confidence, confidenceLabel, confidenceReasons,
+                ai: { verdict, why, quote, verified } | undefined,
+                userVerdict,
                 nodes: [id], evidence: [{id,kind,kindLabel,quote,ref,line,time}] }],
+  shown: [], hidden: [],   // 套了记忆之后的可见 / 折叠分组
+  review: { version, stats },   // AI 复核统计（同意/不认同/拿不准/新提/丢弃）
   warnings: [], dropped: [],
   index }        // 过渡字段，插件不得依赖
 ```

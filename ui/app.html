@@ -90,6 +90,27 @@
   .sugg { margin: 0; font-size: 13px; color: #b9bdcb; }
   .sugg b { color: var(--ok); font-weight: 600; margin-right: 4px; }
 
+  .where { margin: -2px 0 6px; font-size: 11.5px; color: var(--dim); }
+  .ai { margin: 0 0 9px; font-size: 13px; color: #cfd2dc; border-left: 2px solid var(--line); padding-left: 9px; }
+  .ai.agree { border-color: var(--ok); }
+  .ai.disagree { border-color: var(--mid); }
+  .ai.unsure { border-color: var(--weak); }
+  .acts { display: flex; gap: 6px; margin-top: 10px; }
+  .acts button { flex: 1 1 0; min-width: 0; min-height: 38px; padding: 8px 4px; font-size: 12.5px; }
+  h3.zone { font-size: 13px; margin: 18px 0 8px; }
+  h3.zone span { color: var(--dim); font-weight: 400; font-size: 11.5px; }
+  h3.zone-alert { color: var(--hard); }
+  h3.zone-judge { color: var(--mid); }
+  h3.zone-hint { color: var(--weak); }
+  .zone-hidden { margin-top: 18px; }
+  .zone-hidden > summary { font-size: 13px; color: var(--dim); cursor: pointer; }
+  .card.zone-hidden { opacity: .72; }
+  .why, .tech { margin-top: 8px; }
+  .why > summary, .tech > summary { font-size: 11.5px; color: var(--dim); cursor: pointer; }
+  .ok-src { color: var(--ok); border-style: solid; }
+  input[type=checkbox] { width: auto; margin: 0; }
+  .switch { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--fg); margin: 4px 0 10px; }
+
   .ok { color: var(--ok); font-size: 14px; }
   .note { color: var(--mid); font-size: 12px; margin: 0 0 10px; }
   .err { background: #3a1d1d; border: 1px solid #7a2d2d; color: #ffb4b4; border-radius: 10px; padding: 12px; font-size: 13px; white-space: pre-wrap; word-break: break-word; }
@@ -139,6 +160,11 @@
     <input type="password" id="apiKey" placeholder="sk-..." autocomplete="off" spellcheck="false">
     <p class="hint" id="keyFp">还没有保存 Key</p>
 
+    <label class="switch">
+      <input type="checkbox" id="useReview" checked>
+      <span>让 AI 复核一遍（多一次请求，能认出伏笔、反转这类"故意的不一致"）</span>
+    </label>
+
     <div class="row">
       <button id="saveCfg">保存设置</button>
       <button id="testCfg">测一下连接</button>
@@ -146,6 +172,30 @@
     </div>
     <p class="hint">Key 只存在这台手机的本地存储里，请求时直连你填的服务商。原文会发给该服务商，不经过其他地方。</p>
   </div>
+</details>
+
+<details class="panel" id="memPanel">
+  <summary>文档归属与记忆</summary>
+  <label>文档名<span class="hint" style="display:inline">（同一个名字的文档共用记忆）</span></label>
+  <input type="text" id="docName" placeholder="例如 第三章 · 雪夜" autocomplete="off" spellcheck="false">
+  <label>作品 / 世界<span class="hint" style="display:inline">（同一部作品的各章共用记忆）</span></label>
+  <input type="text" id="workName" placeholder="例如 青崖纪" autocomplete="off" spellcheck="false">
+  <label>文档类型<span class="hint" style="display:inline">（同类文档共用记忆）</span></label>
+  <select id="docType">
+    <option value="">不归类</option>
+    <option value="小说">小说 / 故事</option>
+    <option value="论辩">论辩 / 说明</option>
+    <option value="设定">设定集</option>
+    <option value="其他">其他</option>
+  </select>
+  <p class="hint" id="memStats">还没有记忆。你对每条判断的标注会记在这里。</p>
+  <div class="row">
+    <button id="memExport">导出记忆文件</button>
+    <button id="memImport">导入记忆文件</button>
+    <button id="memClear">清空记忆</button>
+  </div>
+  <input type="file" id="memFile" hidden>
+  <p class="hint">标注会同时记到「这篇」「这部作品」「这类文档」三处，所以下一章遇到同类问题会直接用上。导出后可以换手机继续。</p>
 </details>
 
 <section class="panel">
@@ -396,6 +446,7 @@
       baseUrl: ($('baseUrl').value || '').trim().replace(/\/+$/, ''),
       model: ($('model').value || '').trim(),
       key: ($('apiKey').value || '').trim(),
+      review: !!(($('useReview') || {}).checked),
     };
   }
 
@@ -460,6 +511,7 @@
       '接口 ' + (cfg.baseUrl || '（空）') +
       '\n模型 ' + (cfg.model || '（空）') +
       '\nKey  ' + maskKey(cfg.key) +
+      '\nAI 复核 ' + (cfg.review === false ? '关闭' : '开启') +
       (bad ? '\n注意 ' + bad : (keyWarning(cfg) ? '\n注意 ' + keyWarning(cfg) : '')));
     renderKeyFp();
     if (!silent) toast(bad ? '已保存，但 Key 这栏不对' : (cfg.key ? '设置已保存' : '已保存（还没有 Key）'));
@@ -474,6 +526,7 @@
         $('baseUrl').value = cfg.baseUrl || '';
         $('model').value = cfg.model || '';
         $('apiKey').value = cfg.key || '';
+        if ($('useReview')) $('useReview').checked = cfg.review !== false;
         ok = !!cfg.key;
         LOG.info('读取已保存的设置',
           '接口 ' + (cfg.baseUrl || '（空）') + '\n模型 ' + (cfg.model || '（空）') + '\nKey  ' + maskKey(cfg.key || ''));
@@ -869,28 +922,351 @@
       '）</summary><pre class="help">' + CC.esc(raw.slice(0, 8000)) + '</pre></details>';
   }
 
+  /* ---------- 记忆：跨篇、跨章、跨类型复用人的判断 ---------- */
+
+  var MEM_KEY = 'chaincheck.memory.v1';
+  var DOC_KEY = 'chaincheck.doc.v1';
+  var mem = CC.memory.create();
+  var lastKernel = null;   /* 内核结果（含 AI 复核），未套记忆 */
+  var lastIR = null;
+
+  function memSummary() {
+    var st = CC.memory.stats(mem);
+    if (!st.total) return '还没有记忆。你对每条判断的标注会记在这里。';
+    return '记忆 ' + st.total + ' 条：确认有问题 ' + st.byVerdict.error +
+      ' · 不是问题 ' + st.byVerdict['not-error'] +
+      ' · 拿不准 ' + st.byVerdict.unsure +
+      '（本篇 ' + st.byScope.doc + ' / 作品 ' + st.byScope.work + ' / 类型 ' + st.byScope.type + '）';
+  }
+
+  function renderMemStats() {
+    var el = $('memStats');
+    if (el) el.textContent = memSummary();
+  }
+
+  function loadMemory() {
+    var raw = '';
+    try { raw = localStorage.getItem(MEM_KEY) || ''; } catch (e) { raw = ''; }
+    var p = CC.memory.parse(raw || '{"version":1,"entries":[]}');
+    if (p.error) {
+      LOG.warn('记忆读不出来，按空记忆继续', p.error);
+      mem = CC.memory.create();
+      return;
+    }
+    mem = p.mem;
+    if (mem.entries.length) LOG.info('载入记忆', memSummary());
+  }
+
+  function saveMemory(why) {
+    try { localStorage.setItem(MEM_KEY, JSON.stringify(mem)); }
+    catch (e) { LOG.warn('记忆没存下', e.message); }
+    renderMemStats();
+    if (why) LOG.info('记忆已更新：' + why, memSummary());
+  }
+
+  function readDoc() {
+    return {
+      docKey: ($('docName').value || '').trim(),
+      workKey: ($('workName').value || '').trim(),
+      typeKey: ($('docType').value || '').trim(),
+    };
+  }
+
+  function saveDoc() {
+    try { localStorage.setItem(DOC_KEY, JSON.stringify(readDoc())); } catch (e) { /* 忽略 */ }
+  }
+
+  function loadDoc() {
+    try {
+      var d = JSON.parse(localStorage.getItem(DOC_KEY) || '{}');
+      $('docName').value = d.docKey || '';
+      $('workName').value = d.workKey || '';
+      $('docType').value = d.typeKey || '';
+    } catch (e) { /* 忽略 */ }
+  }
+
+  /* 记忆靠这三个键认亲：同一篇（文档名）、同一部作品、同一类文档。 */
+  function memoryCtx(result) {
+    var d = readDoc();
+    var fallback = (result && result.doc && result.doc.title) || '未命名文档';
+    return {
+      docKey: d.docKey || fallback,
+      workKey: d.workKey,
+      typeKey: d.typeKey,
+    };
+  }
+
+  /* ---------- AI 复核：让会读上下文的那一方发言 ---------- */
+
+  function reviewEnabled() {
+    var box = $('useReview');
+    return !!(box && box.checked);
+  }
+
+  function buildReviewPayload(result, text) {
+    var lines = [];
+    lines.push(CC.buildReviewPrompt());
+    lines.push('');
+    lines.push('【原文】');
+    lines.push(text);
+    lines.push('');
+    lines.push('【候选问题】');
+    if (!result.conflicts.length) {
+      lines.push('（程序没有挑出候选。请直接找有没有两处说法对不上的地方，没有就返回空数组。）');
+    }
+    result.conflicts.forEach(function (c) {
+      lines.push(c.id + '｜' + c.severityLabel + '｜' + c.title);
+      lines.push('  说明：' + c.detail);
+      CC.evidence(result, c).forEach(function (e) {
+        lines.push('  原文' + (e.line ? '（第' + e.line + '行）' : '') + '：' + e.quote);
+      });
+      lines.push('');
+    });
+    return lines.join('\n');
+  }
+
+  function reviewWithAI(result, text) {
+    var cfg = readCfg();
+    var payload = buildReviewPayload(result, text);
+    var started = Date.now();
+    LOG.info('AI 复核请求',
+      '候选 ' + result.conflicts.length + ' 条 · 输入 ' + payload.length + ' 字符' +
+      '\nmodel=' + cfg.model + ' · Key ' + maskKey(cfg.key));
+    LOG.info('AI 复核输入', payload);
+
+    var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 120000);
+
+    return Promise.resolve().then(function () {
+      return fetch(cfg.baseUrl + '/chat/completions', {
+        method: 'POST',
+        signal: ctrl ? ctrl.signal : undefined,
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cfg.key },
+        body: JSON.stringify({
+          model: cfg.model,
+          temperature: 0,
+          messages: [{ role: 'user', content: payload }],
+        }),
+      });
+    }).then(function (res) {
+      return res.text().then(function (t) {
+        var ms = Date.now() - started;
+        if (!res.ok) {
+          var e = new Error(httpHint(res.status, t, cfg));
+          e.status = res.status;
+          e.detail = t.slice(0, 2000);
+          throw e;
+        }
+        LOG.info('AI 复核响应 ' + res.status + ' · ' + ms + 'ms · ' + t.length + ' 字节', t.slice(0, 8000));
+        var data;
+        try { data = JSON.parse(t); } catch (err) {
+          throw new Error('复核接口返回的不是 JSON');
+        }
+        var msg = data.choices && data.choices[0] && data.choices[0].message;
+        if (!msg || typeof msg.content !== 'string') throw new Error('复核返回里没有内容');
+        return msg.content;
+      });
+    }).then(function (content) {
+      LOG.info('AI 复核输出原文', content);
+      var parsed;
+      try { parsed = parseIR(content); } catch (e) {
+        throw new Error('AI 复核没有返回 JSON，已跳过复核：' + String(content).slice(0, 120));
+      }
+      var reviewed = CC.adjudicate(result, parsed);
+      LOG.info('AI 复核结果', JSON.stringify(reviewed.review));
+      return reviewed;
+    }).finally(function () {
+      clearTimeout(timer);
+    });
+  }
+
+  function startReview(result, text) {
+    var cfg = readCfg();
+    if (!cfg.baseUrl || !cfg.model || !cfg.key) {
+      LOG.info('跳过 AI 复核', '配置不完整');
+      return;
+    }
+    if (keyProblem(cfg)) {
+      LOG.info('跳过 AI 复核', 'Key 这栏不对');
+      return;
+    }
+    try {
+      startReviewInner(result, text);
+    } catch (e) {
+      LOG.warn('AI 复核没能启动，保留内核结果', (e && e.message) || String(e));
+    }
+  }
+
+  function startReviewInner(result, text) {
+    var status = document.createElement('div');
+    status.className = 'working';
+    status.textContent = '内核结果已经在了，正在让 AI 通读复核…';
+    out.insertBefore(status, out.firstChild);
+    reviewWithAI(result, text).then(function (reviewed) {
+      lastKernel = reviewed;
+      renderResult();
+      var st = (reviewed.review && reviewed.review.stats) || {};
+      toast('AI 复核完成，已合并意见');
+      LOG.info('复核后重新渲染',
+        '同意 ' + (st.agree || 0) + ' · 不认同 ' + (st.disagree || 0) +
+        ' · 拿不准 ' + (st.unsure || 0) + ' · 新提出 ' + (st.findings || 0) +
+        ' · 丢弃 ' + (st.dropped || 0));
+    }).catch(function (e) {
+      LOG.warn('AI 复核没成功，保留内核结果', (e && e.message) || String(e) + (e && e.detail ? '\n' + e.detail : ''));
+      renderResult();
+      toast('AI 复核没成功，先给你内核结果');
+    });
+  }
+
+  /* ---------- 渲染 ---------- */
+
+  function droppedBlock(view) {
+    if (!view.dropped || !view.dropped.length) return '';
+    var items = view.dropped.slice(0, 12).map(function (d) {
+      return '<li><span class="q">' + CC.esc(d.message) + '</span></li>';
+    }).join('');
+    return '<details><summary>被拒收的 ' + view.dropped.length + ' 个片段</summary><ul class="ev">' + items + '</ul></details>';
+  }
+
+  function renderResult() {
+    if (!lastKernel) return;
+    var ctx = memoryCtx(lastKernel);
+    var view = CC.memory.apply(lastKernel, mem, ctx);
+    if (view.stats.nodes === 0) {
+      out.innerHTML = emptyPanel(lastIR || {}, view) + droppedBlock(view);
+      return;
+    }
+    out.innerHTML = CC.toHTML(view) + droppedBlock(view);
+  }
+
   function runWith(ir, source) {
     var src = source || '手动 IR';
     var text = $('text').value.trim();
     if (text) ir.doc = Object.assign({}, ir.doc || {}, { text: text });
     var res = CC.run(ir);
+    lastIR = ir;
+    lastKernel = res;
     LOG.info('内核判定（来源：' + src + '）',
       res.conflicts.length + ' 处冲突 · ' + res.stats.nodes + ' 个节点 · 拒收 ' + res.dropped.length +
-      '\n原文 ' + text.length + ' 字 · IR ' + JSON.stringify(ir).length + ' 字符\n' + summarizeResult(res));
-    if (res.stats.nodes === 0) {
-      out.innerHTML = emptyPanel(ir, res);
-      return res;
+      '\n原文 ' + text.length + ' 字 · IR ' + JSON.stringify(ir).length + ' 字符' +
+      '\n记忆范围 ' + JSON.stringify(memoryCtx(res)) + '\n' + summarizeResult(res));
+    renderResult();
+    if (res.stats.nodes > 0 && res.conflicts.length && reviewEnabled()) {
+      startReview(res, text);
     }
-    var html = CC.toHTML(res);
-    if (res.dropped.length) {
-      var items = res.dropped.slice(0, 12).map(function (d) {
-        return '<li><span class="q">' + CC.esc(d.message) + '</span></li>';
-      }).join('');
-      html += '<details><summary>被拒收的 ' + res.dropped.length + ' 个节点</summary><ul class="ev">' + items + '</ul></details>';
-    }
-    out.innerHTML = html;
     return res;
   }
+
+  /* ---------- 标注：人说了算 ---------- */
+
+  $('out').addEventListener('click', function (ev) {
+    var btn = ev.target && ev.target.closest ? ev.target.closest('button[data-act]') : null;
+    if (!btn) return;
+    var card = btn.closest('.card');
+    var cid = card && card.getAttribute('data-cid');
+    if (!cid || !lastKernel) return;
+    var conflict = null;
+    lastKernel.conflicts.forEach(function (c) { if (c.id === cid) conflict = c; });
+    if (!conflict) return;
+
+    var act = btn.getAttribute('data-act');
+    var ctx = memoryCtx(lastKernel);
+    var item = {
+      ctx: ctx,
+      fingerprint: CC.memory.fingerprint(conflict),
+      exact: CC.memory.exactKey(conflict),
+      title: conflict.title,
+      at: new Date().toISOString(),
+    };
+
+    if (act === 'reset') {
+      mem = CC.memory.forget(mem, item);
+      saveMemory('撤销标注：' + conflict.title);
+      toast('已恢复显示');
+    } else {
+      item.verdict = act;
+      mem = CC.memory.recordAll(mem, item);
+      saveMemory('标注「' + CC.memory.VERDICT_LABEL[act] + '」：' + conflict.title);
+      toast('已记下：' + CC.memory.VERDICT_LABEL[act]);
+    }
+    renderResult();
+  });
+
+  /* ---------- 记忆文件 ---------- */
+
+  function memoryFileName() {
+    var d = new Date();
+    function p(n) { return n < 10 ? '0' + n : String(n); }
+    return 'chaincheck-memory-' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) +
+      '-' + p(d.getHours()) + p(d.getMinutes()) + '.json';
+  }
+
+  $('memExport').addEventListener('click', function () {
+    var text = JSON.stringify({ version: CC.MEMORY_VERSION, entries: mem.entries }, null, 2);
+    var name = memoryFileName();
+    var path = '';
+    if (window.ChainBridge && window.ChainBridge.saveFile) {
+      try { path = window.ChainBridge.saveFile(name, text); } catch (e) { path = ''; }
+    }
+    if (path) {
+      LOG.info('记忆已导出', path + ' · ' + mem.entries.length + ' 条');
+      toast('已保存：' + path);
+      return;
+    }
+    try {
+      var blob = new Blob([text], { type: 'application/json;charset=utf-8' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+      toast('已下载 ' + name);
+    } catch (e) {
+      copyText(text, '这台设备不能存文件，已复制记忆内容');
+    }
+  });
+
+  $('memImport').addEventListener('click', function () { $('memFile').click(); });
+
+  $('memFile').addEventListener('change', function () {
+    var f = this.files && this.files[0];
+    this.value = '';
+    if (!f) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      var p = CC.memory.parse(String(reader.result));
+      if (p.error) {
+        LOG.error('记忆文件不可用', p.error);
+        toast('这个文件不是记忆文件');
+        return;
+      }
+      var before = CC.memory.stats(mem).total;
+      mem = CC.memory.merge(mem, p.mem);
+      saveMemory('导入 ' + f.name);
+      renderResult();
+      toast('已合并 ' + (CC.memory.stats(mem).total - before) + ' 条记忆');
+    };
+    reader.onerror = function () { toast('读文件失败'); };
+    reader.readAsText(f);
+  });
+
+  $('memClear').addEventListener('click', function () {
+    mem = CC.memory.create();
+    try { localStorage.removeItem(MEM_KEY); } catch (e) { /* 忽略 */ }
+    saveMemory('清空全部记忆');
+    renderResult();
+    toast('记忆已清空');
+  });
+
+  ['docName', 'workName', 'docType'].forEach(function (id) {
+    $(id).addEventListener('change', function () {
+      saveDoc();
+      renderResult();
+      LOG.info('文档归属改为 ' + JSON.stringify(readDoc()));
+    });
+  });
 
   $('ai').addEventListener('click', function () {
     var btn = this;
@@ -914,6 +1290,7 @@
       var res = runWith(ir, 'AI 抽取');
       save();
       if (res.stats.nodes === 0) toast('抽取完成，但没抽到内容');
+      else if (reviewEnabled() && res.conflicts.length) toast('内核结果已出，AI 正在复核');
       else toast('抽取完成，已在本地判定');
       if (out.scrollIntoView) out.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }).catch(failAi).finally(function () {
@@ -1017,6 +1394,8 @@
     lines.push('接口 ' + (cfg.baseUrl || '（未填）') +
       ' · 模型 ' + (cfg.model || '（未填）') +
       ' · Key ' + maskKey(cfg.key || ''));
+    lines.push('文档归属 ' + JSON.stringify(readDoc()) +
+      ' · 记忆 ' + CC.memory.stats(mem).total + ' 条');
     lines.push('当前原文 ' + ($('text').value || '').trim().length + ' 字 · IR 框 ' + ($('ir').value || '').length + ' 字符');
     return lines;
   }
@@ -1086,6 +1465,10 @@
   } else {
     LOG.info('浏览器模式：无原生桥，日志用「导出日志文件」或「复制」');
   }
+
+  loadDoc();
+  loadMemory();
+  renderMemStats();
 
   var hasKey = loadCfg();
   if (!hasKey) $('aiPanel').open = true;

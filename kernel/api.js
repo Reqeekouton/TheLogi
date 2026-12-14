@@ -10,8 +10,9 @@
 
   const CC = (root.ChainKernel = root.ChainKernel || {});
 
-  /* 接口形状的版本号。与 CC.VERSION 无关：改契约才动它。 */
-  CC.CONTRACT_VERSION = 1;
+  /* 接口形状的版本号。与 CC.VERSION 无关：改契约才动它。
+   * v2：冲突多出 keys（语义键，给记忆用）与 confidence / ai（复核结论）。 */
+  CC.CONTRACT_VERSION = 2;
 
   /* 地基：任何方言、任何扩展包都改变不了这四条。 */
   CC.INVARIANTS = ['quote_located', 'severity_three', 'deterministic', 'traceable'];
@@ -30,13 +31,18 @@
     'registerDialect', 'dialectIds',
     'use', 'packs', 'resetPacks',
     'registerRenderer', 'render', 'rendererIds',
+    'adjudicate',
   ];
+
+  /* 预留命名空间（对象而不是函数）。 */
+  CC.RESERVED_NAMESPACES = ['memory'];
 
   /* 核心冲突类型。扩展包不得冒用，否则等于冒充内核判定。 */
   CC.CORE_TYPES = new Set([
     'attr_conflict', 'value_drift', 'unit_conflict',
     'before_cycle', 'time_order_conflict', 'time_tie',
     'rule_violation', 'claim_broken', 'premise_after', 'term_drift',
+    'ai_finding',
   ]);
 
   const SEVERITIES = [1, 2, 3];
@@ -188,7 +194,7 @@
         '冲突引用了不存在的节点，已剔除：' + missing.join(','), { source: source });
     }
 
-    return {
+    const clean = {
       type: c.type,
       severity: c.severity,
       source: source || 'core',
@@ -197,6 +203,9 @@
       suggestion: typeof c.suggestion === 'string' ? c.suggestion : '',
       nodes: nodes,
     };
+    /* 语义键：给记忆与"人话"渲染用，缺了也不影响判定。 */
+    if (isObj(c.keys)) clean.keys = c.keys;
+    return clean;
   };
 
   /* ---------------- 证据与结果 ---------------- */
@@ -243,6 +252,7 @@
         title: c.title,
         detail: c.detail,
         suggestion: c.suggestion,
+        keys: c.keys || null,
         nodes: (c.nodes || []).slice(),
         evidence: CC.buildEvidence(index, c),
       };

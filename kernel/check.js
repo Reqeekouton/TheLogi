@@ -62,8 +62,14 @@
             const exclusive = term && term.exclusive.indexOf(a.predicate) !== -1;
             const subjectName = TERM_LABEL(index, a.subject);
             const predName = CC.predicateName(index, a.predicate);
-            const when = bucket === '*' ? '（两处都没有时间锚）' : '（叙事时间 ' + bucket + '）';
+            const when = bucket === '*' ? '（两处都没写时间）' : '（两处标的都是同一时间）';
             const lead = bucket === '*' ? '两处给出不同取值：' : '同一时点给出两个取值：';
+            const keys = {
+              subject: a.subject,
+              predicate: a.predicate,
+              subjectName: subjectName,
+              predicateName: predName,
+            };
 
             if (typeof a.value === 'number' && typeof b.value === 'number' && a.unit && b.unit && a.unit !== b.unit) {
               push(out, {
@@ -74,6 +80,7 @@
                   when + '。数值无法直接比较，可能是单位混用或抄写错误。',
                 suggestion: '统一换算到同一个单位后再检查数值；如果两处本来就指不同单位，请在正文里点明。',
                 nodes: [a.id, b.id],
+                keys: keys,
               });
               continue;
             }
@@ -88,6 +95,7 @@
                 ? '二选一：把其中一处改成另一个值；若确实是随时间变化，请补上时间锚（如"三年后"）或明确写出设定变更。'
                 : '如果只是措辞不同可以忽略；若是笔误请统一，若确有变化请补一句过渡交代。',
               nodes: [a.id, b.id],
+              keys: keys,
             });
           }
         }
@@ -213,6 +221,7 @@
           breaking.map(function (n) { return '「' + n.quote + '」'; }).join('、') + '。',
         suggestion: '两条路选一条：让结论成立（改掉后文），或给规则补一个例外（谁破了规矩、为什么能破）。',
         nodes: hits,
+        keys: { rule: r.id },
       });
     });
   }
@@ -253,7 +262,8 @@
             type: 'premise_after',
             severity: CC.SEVERITY.MISSING,
             title: '前提出现在结论之后',
-            detail: '结论在时间 ' + n.time + '，它依据的说法却在时间 ' + req.time + '，读者会觉得结论来得没有来由。',
+            detail: '结论「' + n.quote.slice(0, 24) + '」先给了出来，它依据的说法「' + req.quote.slice(0, 24) +
+              '」却出现在后面，读者会觉得结论来得没有来由。',
             suggestion: '把前提移到结论之前交代，或给结论加一句"后来他才知道"的追述。',
             nodes: [n.id, req.id],
           });
@@ -283,6 +293,7 @@
         detail: '同一个词被解释成了不同的东西：' + Array.from(defs).map(function (d) { return '「' + d + '」'; }).join(' 与 ') + '。',
         suggestion: '统一用词，或明确写出这是两种不同的东西（例如"民间所说的血引，其实是另一回事"）。',
         nodes: list.map(function (n) { return n.id; }),
+        keys: { term: term, termName: TERM_LABEL(index, term) },
       });
     });
   }

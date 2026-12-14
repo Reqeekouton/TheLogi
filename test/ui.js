@@ -53,7 +53,7 @@ function fakeResponse(payload, status) {
 async function main() {
   ok('内核已注入页面', () => {
     assert.ok(window.ChainKernel, 'window.ChainKernel 不存在');
-    assert.strictEqual(window.ChainKernel.VERSION, '0.4.1-alpha');
+    assert.strictEqual(window.ChainKernel.VERSION, '0.5.0-alpha');
   });
 
   ok('示例下拉里有全部语料', () => {
@@ -128,9 +128,9 @@ async function main() {
   });
 
   await okAsync('AI 抽取：带提示词请求、解析 JSON、本地判定', async () => {
-    let captured = null;
+    const calls = [];
     window.fetch = (url, opts) => {
-      captured = { url, opts };
+      calls.push({ url, opts });
       const ir = CASES[0].ir;
       return fakeResponse({ choices: [{ message: { content: '```json\n' + JSON.stringify(ir) + '\n```' } }] });
     };
@@ -140,6 +140,7 @@ async function main() {
     assert.ok($('out').textContent.indexOf('抽取中') !== -1, '应显示等待提示');
     await sleep(60);
 
+    const captured = calls[0];
     assert.ok(captured, '没有发出请求');
     assert.strictEqual(captured.url, 'https://api.deepseek.com/v1/chat/completions');
     assert.strictEqual(captured.opts.headers.Authorization, 'Bearer sk-test-123');
@@ -151,6 +152,11 @@ async function main() {
 
     assert.strictEqual(doc.querySelectorAll('#out .card').length, 2, '应渲染出 2 张卡片');
     assert.ok($('ir').value.indexOf('chain-ir/0.1') !== -1, 'IR 应回填到输入框');
+
+    await sleep(80);
+    assert.ok(calls.length >= 2, '抽完之后应该还有一次 AI 复核请求');
+    assert.ok(JSON.parse(calls[1].opts.body).messages[0].content.indexOf('候选问题') !== -1,
+      '第二次请求应该是复核（带候选问题）');
   });
 
   await okAsync('AI 返回 401 时给出可读错误', async () => {
@@ -325,6 +331,8 @@ async function main() {
 
   await okAsync('没填完配置时是提示，不是错误，也不发请求', async () => {
     $('logClear').click();
+    $('useReview').checked = false;   /* 先关掉复核，免得上一轮的异步请求串进来 */
+    await sleep(40);
     $('baseUrl').value = '';
     $('apiKey').value = '';
     $('text').value = '林昭今年二十六岁。';
@@ -337,6 +345,106 @@ async function main() {
     assert.strictEqual(doc.querySelector('#out .err'), null, '不该出红块');
     assert.ok($('logView').textContent.indexOf('缺') !== -1, '应说清缺哪一项');
     assert.strictEqual(($('logView').textContent.match(/ERROR /g) || []).length, 0, '不该记 ERROR');
+  });
+
+  /* ---------- 0.5：AI 复核、人话报告、标注与记忆 ---------- */
+
+  await okAsync('AI 复核意见会并进卡片', async () => {
+    $('logClear').click();
+    $('useReview').checked = true;
+    $('baseUrl').value = 'https://api.deepseek.com/v1';
+    $('model').value = 'deepseek-chat';
+    $('apiKey').value = 'sk-0123456789abcdef0123456789abcdef';
+    $('saveCfg').click();
+    window.localStorage.removeItem('chaincheck.memory.v1');
+
+    const c = CASES[0];
+    $('text').value = c.text;
+    $('ir').value = JSON.stringify(c.ir);
+    window.fetch = () => fakeResponse({
+      choices: [{
+        message: {
+          content: JSON.stringify({
+            review: 'chaincheck-review/1',
+            verdicts: [{ id: 'c01', verdict: 'disagree', why: '这是第一章埋的伏笔，后文会兑现' }],
+            findings: [],
+          }),
+        },
+      }],
+    });
+    $('run').click();
+    await sleep(150);
+
+    const cards = doc.querySelectorAll('#out .card');
+    assert.ok(cards.length >= 2, '应有冲突卡片');
+    assert.ok($('out').textContent.indexOf('AI 通读后认为不是问题') !== -1, '应显示 AI 意见');
+    assert.ok($('out').textContent.indexOf('伏笔') !== -1, 'AI 的理由应显示出来');
+    assert.ok($('out').textContent.indexOf('可信度') !== -1, '每张卡片要给出可信度');
+    assert.ok(cards[0].querySelectorAll('button[data-act]').length >= 3, '卡片要有标注按钮');
+  });
+
+  ok('报告正文不出现节点编号，编号只在折叠的技术细节里', () => {
+    const html = $('out').innerHTML.replace(/<details class="tech">[\s\S]*?<\/details>/g, '');
+    assert.strictEqual(/\bn[0-9]+\b/.test(html), false, '正文里出现了节点编号');
+    assert.ok($('out').querySelectorAll('details.tech').length >= 1, '技术细节应该保留在折叠区');
+  });
+
+  ok('点「不是问题」会把卡片收起来并写进记忆', () => {
+    const card = doc.querySelector('#out .card');
+    assert.ok(card, '没有卡片');
+    const btn = card.querySelector('button[data-act="not-error"]');
+    btn.click();
+    assert.ok(doc.querySelector('.zone-hidden'), '应出现"放起来"的分区');
+    assert.ok(doc.querySelectorAll('.zone-hidden .card').length >= 1, '被收起的那条要在折叠区里');
+    const saved = JSON.parse(window.localStorage.getItem('chaincheck.memory.v1'));
+    assert.ok(saved.entries.length >= 1, '记忆没写进本地');
+    assert.ok(saved.entries.every((e) => e.verdict === 'not-error'));
+  });
+
+  await okAsync('同一部作品的另一章，同类问题直接被收起', async () => {
+    $('docName').value = '第一章';
+    $('workName').value = '测试作品';
+    $('docType').value = '小说';
+    $('docName').dispatchEvent(new window.Event('change'));
+
+    const c = CASES[0];
+    $('text').value = c.text;
+    $('ir').value = JSON.stringify(c.ir);
+    $('run').click();
+    await sleep(120);
+    const card = doc.querySelector('#out .card');
+    assert.ok(card, '应渲染出卡片');
+    card.querySelector('button[data-act="not-error"]').click();
+
+    $('docName').value = '第七章';
+    $('docName').dispatchEvent(new window.Event('change'));
+    $('run').click();
+    await sleep(120);
+
+    assert.ok(doc.querySelectorAll('.zone-hidden .card').length >= 1,
+      '换到第七章后，同一部作品的同类问题应已被收起');
+  });
+
+  ok('「恢复显示」能撤销标注', () => {
+    const hiddenCard = doc.querySelector('.zone-hidden .card');
+    assert.ok(hiddenCard, '没有可撤销的条目');
+    hiddenCard.querySelector('button[data-act="reset"]').click();
+    assert.ok(doc.querySelectorAll('.zone-hidden .card').length === 0, '撤销后不该还有收起项');
+  });
+
+  ok('记忆能导出成文件，且不含密钥', () => {
+    let saved = null;
+    window.ChainBridge = {
+      info: () => 'stub', share: () => {}, takeCrash: () => '',
+      saveFile: (name, text) => { saved = { name, text }; return '下载/' + name; },
+    };
+    $('docName').dispatchEvent(new window.Event('change'));
+    $('memExport').click();
+    assert.ok(saved, '没调用原生保存');
+    assert.ok(/^chaincheck-memory-\d{8}-\d{4}\.json$/.test(saved.name), '文件名不对：' + saved.name);
+    const j = JSON.parse(saved.text);
+    assert.ok(Array.isArray(j.entries), '导出的不是记忆结构');
+    assert.strictEqual(/sk-0123456789/.test(saved.text), false, '记忆文件里不该有密钥');
   });
 
   console.log('\n页面端到端通过 ' + pass + ' 项');

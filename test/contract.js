@@ -68,7 +68,7 @@ function conflictsWith(code) {
 
 /* ---------------- 1. 纯函数纪律 ---------------- */
 
-const PURE_FILES = ['core.js', 'check.js', 'smt.js', 'api.js', 'report.js'];
+const PURE_FILES = ['core.js', 'check.js', 'smt.js', 'api.js', 'memory.js', 'adjudicate.js', 'report.js'];
 
 const BANNED = [
   [/\bdocument\b/, 'DOM document'],
@@ -127,7 +127,7 @@ ok('冻结接口全部存在且类型正确', function () {
     assert.strictEqual(typeof CC[k], need[k], '冻结接口 ' + k + ' 类型不对');
   });
   assert.ok(CC.CORE_TYPES instanceof Set, 'CORE_TYPES 必须是 Set');
-  assert.strictEqual(CC.CONTRACT_VERSION, 1, 'CONTRACT_VERSION 应为 1');
+  assert.strictEqual(CC.CONTRACT_VERSION, 2, 'CONTRACT_VERSION 应为 2');
 });
 
 ok('严重度只有三档，且是 1/2/3', function () {
@@ -141,6 +141,9 @@ ok('严重度只有三档，且是 1/2/3', function () {
 ok('预留接口全部存在', function () {
   CC.RESERVED_API.forEach(function (k) {
     assert.strictEqual(typeof CC[k], 'function', '预留接口 ' + k + ' 不存在');
+  });
+  CC.RESERVED_NAMESPACES.forEach(function (k) {
+    assert.strictEqual(typeof CC[k], 'object', '预留命名空间 ' + k + ' 不存在');
   });
 });
 
@@ -429,6 +432,228 @@ ok('10 篇语料：判定全部合格，没有守门丢弃', function () {
       assert.ok(String(w.code).indexOf('conflict_') !== 0,
         item.id + ' 出现了守门丢弃：' + w.code + ' ' + w.message);
     });
+  });
+});
+
+
+/* ---------------- 11. AI 复核：能指路，不能拍板 ---------------- */
+
+function demoResult() {
+  return CC.run(demoIR());
+}
+
+ok('AI 意见指向不存在的问题会被丢弃', function () {
+  const r = CC.adjudicate(demoResult(), {
+    verdicts: [{ id: 'zzz', verdict: 'disagree', why: '不存在' }],
+  });
+  assert.ok(conflictsWith('review_unknown_target')(r), '应记 review_unknown_target');
+  assert.strictEqual(r.conflicts.length, 1);
+  assert.ok(r.conflicts.every(function (c) { return !c.ai; }), '不该贴上任何 AI 意见');
+});
+
+ok('AI 对候选表态会被采纳，并带上可核对的依据', function () {
+  const base = demoResult();
+  const r = CC.adjudicate(base, {
+    verdicts: [{ id: base.conflicts[0].id, verdict: 'disagree', why: '这是伏笔', quote: '甲今年四十岁' }],
+  });
+  assert.strictEqual(r.conflicts[0].ai.verdict, 'disagree');
+  assert.strictEqual(r.conflicts[0].ai.verified, true);
+  assert.ok(r.conflicts[0].ai.quote.line >= 1, '引文应带行号');
+});
+
+ok('AI 引文在原文里找不到时，依据被丢、结论保留', function () {
+  const base = demoResult();
+  const r = CC.adjudicate(base, {
+    verdicts: [{ id: base.conflicts[0].id, verdict: 'disagree', why: '伏笔', quote: '原文里根本没有这句' }],
+  });
+  assert.strictEqual(r.conflicts[0].ai.verdict, 'disagree');
+  assert.strictEqual(r.conflicts[0].ai.quote, null);
+  assert.strictEqual(r.conflicts[0].ai.verified, false);
+  assert.ok(conflictsWith('review_quote_not_found')(r), '应留痕');
+});
+
+ok('AI 提的新问题缺引文就整条丢弃', function () {
+  const r = CC.adjudicate(demoResult(), {
+    findings: [{ left: '甲今年三十岁', right: '不存在的句子', why: '对不上' }],
+  });
+  assert.strictEqual(r.conflicts.length, 1, '不该多出冲突');
+  assert.ok(conflictsWith('review_finding_no_quote')(r));
+});
+
+ok('AI 提的新问题最高只有 2 级，内核不给它 1 级', function () {
+  /* 用两条不在候选节点上的原文，模拟"内核没看见、AI 看见了"的情况 */
+  const ir = demoIR();
+  ir.doc.text = '甲今年三十岁。\n甲今年四十岁。\n甲嗜酒如命。\n甲滴酒不沾。';
+  const r = CC.adjudicate(CC.run(ir), {
+    findings: [{
+      left: '甲嗜酒如命',
+      right: '甲滴酒不沾',
+      why: '同一个人既嗜酒如命又滴酒不沾',
+      suggestion: '改一处',
+      kind: 'contradiction',
+    }],
+  });
+  const ai = r.conflicts.filter(function (c) { return c.source === 'ai'; });
+  assert.strictEqual(ai.length, 1, '应保留一条 AI 提出的问题');
+  assert.strictEqual(ai[0].severity, 2, 'AI 提出的问题最高 2 级');
+  assert.strictEqual(ai[0].type, 'ai_finding');
+});
+
+ok('AI 说"不是问题"也不会删掉冲突，只压低可信度', function () {
+  const base = demoResult();
+  const r = CC.adjudicate(base, {
+    verdicts: [{ id: base.conflicts[0].id, verdict: 'disagree', why: '伏笔' }],
+  });
+  const mem = CC.memory.create();
+  const view = CC.memory.apply(r, mem, { docKey: 'x' });
+  assert.strictEqual(view.conflicts.length, 1, '冲突不能被删');
+  assert.ok(view.conflicts[0].confidence < 0.6, '可信度应被压低');
+  assert.ok(view.conflicts[0].confidenceReasons.join(' ').indexOf('AI') !== -1, '理由里要能看到 AI 的影响');
+});
+
+ok('AI 认同会让可信度变高', function () {
+  const base = demoResult();
+  const agree = CC.adjudicate(base, {
+    verdicts: [{ id: base.conflicts[0].id, verdict: 'agree', why: '确实对不上' }],
+  });
+  const mem = CC.memory.create();
+  const a = CC.memory.apply(base, mem, { docKey: 'x' }).conflicts[0].confidence;
+  const b = CC.memory.apply(agree, mem, { docKey: 'x' }).conflicts[0].confidence;
+  assert.ok(b > a, '认同后应更高：' + a + ' → ' + b);
+});
+
+/* ---------------- 12. 记忆：跨篇认亲，只动可信度 ---------------- */
+
+function demoConflict() {
+  return demoResult().conflicts[0];
+}
+
+ok('记忆按"同一部作品"跨篇命中', function () {
+  const c = demoConflict();
+  const fp = CC.memory.fingerprint(c);
+  let mem = CC.memory.create();
+  mem = CC.memory.recordAll(mem, {
+    ctx: { docKey: '第一章', workKey: '青崖纪', typeKey: '小说' },
+    fingerprint: fp,
+    exact: CC.memory.exactKey(c),
+    verdict: 'not-error',
+    title: c.title,
+  });
+  const hit = CC.memory.lookup(mem, c, { docKey: '第七章', workKey: '青崖纪', typeKey: '小说' });
+  assert.ok(hit, '换一章应该能命中');
+  assert.strictEqual(hit.scope, 'work');
+  assert.strictEqual(hit.verdict, 'not-error');
+});
+
+ok('记忆按"同类文档"命中', function () {
+  const c = demoConflict();
+  const fp = CC.memory.fingerprint(c);
+  let mem = CC.memory.create();
+  mem = CC.memory.recordAll(mem, {
+    ctx: { docKey: 'A', workKey: 'W', typeKey: '论辩' },
+    fingerprint: fp,
+    exact: CC.memory.exactKey(c),
+    verdict: 'error',
+    title: c.title,
+  });
+  const hit = CC.memory.lookup(mem, c, { docKey: 'B', workKey: '别的东西', typeKey: '论辩' });
+  assert.ok(hit, '同类文档应该能命中');
+  assert.strictEqual(hit.scope, 'type');
+});
+
+ok('记忆绝不改变严重度', function () {
+  const c = demoConflict();
+  const fp = CC.memory.fingerprint(c);
+  let mem = CC.memory.create();
+  mem = CC.memory.recordAll(mem, {
+    ctx: { docKey: 'A', workKey: 'W', typeKey: '小说' },
+    fingerprint: fp,
+    exact: CC.memory.exactKey(c),
+    verdict: 'not-error',
+    title: c.title,
+  });
+  const view = CC.memory.apply(demoResult(), mem, { docKey: 'A', workKey: 'W', typeKey: '小说' });
+  const same = view.conflicts.filter(function (x) { return x.id === c.id; })[0];
+  assert.strictEqual(same.severity, c.severity, '严重度不能因为记忆而变');
+  assert.ok(same.confidence < 0.3, '但可信度应该掉下来');
+});
+
+ok('标注"不是问题"的条目进 hidden，但仍在结果里', function () {
+  const c = demoConflict();
+  let mem = CC.memory.create();
+  mem = CC.memory.recordAll(mem, {
+    ctx: { docKey: 'A', workKey: '', typeKey: '' },
+    fingerprint: CC.memory.fingerprint(c),
+    exact: CC.memory.exactKey(c),
+    verdict: 'not-error',
+    title: c.title,
+  });
+  const view = CC.memory.apply(demoResult(), mem, { docKey: 'A' });
+  assert.strictEqual(view.hidden.length, 1);
+  assert.strictEqual(view.shown.length, 0);
+  assert.strictEqual(view.conflicts.length, 1, '总数不变，只是折叠');
+});
+
+ok('撤销标注后条目回到可见', function () {
+  const c = demoConflict();
+  const ctx = { docKey: 'A', workKey: '', typeKey: '' };
+  let mem = CC.memory.create();
+  mem = CC.memory.recordAll(mem, {
+    ctx: ctx, fingerprint: CC.memory.fingerprint(c), exact: CC.memory.exactKey(c),
+    verdict: 'not-error', title: c.title,
+  });
+  mem = CC.memory.forget(mem, {
+    ctx: ctx, fingerprint: CC.memory.fingerprint(c), exact: CC.memory.exactKey(c),
+  });
+  const view = CC.memory.apply(demoResult(), mem, ctx);
+  assert.strictEqual(view.hidden.length, 0);
+});
+
+ok('记忆文件能导出再读回，坏条目被丢掉', function () {
+  const c = demoConflict();
+  let mem = CC.memory.create();
+  mem = CC.memory.recordAll(mem, {
+    ctx: { docKey: 'A', workKey: 'W', typeKey: '小说' },
+    fingerprint: CC.memory.fingerprint(c), exact: CC.memory.exactKey(c),
+    verdict: 'error', title: c.title,
+  });
+  const text = JSON.stringify(mem);
+  const back = CC.memory.parse(text);
+  assert.strictEqual(back.error, '');
+  assert.strictEqual(back.mem.entries.length, mem.entries.length);
+
+  const bad = CC.memory.parse('{"entries":[{"verdict":"乱写"},' + JSON.stringify(mem.entries[0]) + ']}');
+  assert.strictEqual(bad.mem.entries.length, 1);
+  assert.strictEqual(bad.dropped, 1);
+});
+
+ok('导出的记忆里不含任何密钥或原文', function () {
+  const c = demoConflict();
+  let mem = CC.memory.create();
+  mem = CC.memory.recordAll(mem, {
+    ctx: { docKey: 'A', workKey: 'W', typeKey: '小说' },
+    fingerprint: CC.memory.fingerprint(c), exact: CC.memory.exactKey(c),
+    verdict: 'error', title: c.title,
+  });
+  const text = JSON.stringify(mem);
+  assert.strictEqual(/sk-|apiKey|Bearer/.test(text), false, '记忆里不该有凭据');
+});
+
+/* ---------------- 13. 人话：报告里不出现节点编号 ---------------- */
+
+ok('HTML 报告正文不出现 n1/n2 这类节点编号', function () {
+  const view = CC.memory.apply(demoResult(), CC.memory.create(), { docKey: 'x' });
+  const html = CC.toHTML(view);
+  const visible = html.replace(/<details class="tech">[\s\S]*?<\/details>/g, '');
+  assert.strictEqual(/\bn[0-9]+\b/.test(visible), false, '正文里不该有节点编号');
+});
+
+ok('每条冲突都给出可信度与理由', function () {
+  const view = CC.memory.apply(demoResult(), CC.memory.create(), { docKey: 'x' });
+  view.conflicts.forEach(function (c) {
+    assert.ok(typeof c.confidence === 'number', '缺可信度');
+    assert.ok(['高', '中', '低'].indexOf(c.confidenceLabel) !== -1, '可信度档位不对');
+    assert.ok(Array.isArray(c.confidenceReasons) && c.confidenceReasons.length, '缺可信度理由');
   });
 });
 

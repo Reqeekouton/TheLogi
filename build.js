@@ -9,7 +9,7 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = __dirname;
-const KERNEL = ['core.js', 'check.js', 'smt.js', 'api.js', 'report.js']
+const KERNEL = ['core.js', 'check.js', 'smt.js', 'api.js', 'memory.js', 'adjudicate.js', 'report.js']
   .map(function (f) { return fs.readFileSync(path.join(ROOT, 'kernel', f), 'utf8'); })
   .join('\n');
 
