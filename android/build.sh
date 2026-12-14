@@ -99,6 +99,15 @@ ls -lh "$OUT" | awk '{print "  体积 " $5}'
 if [ "${1:-}" = "--deploy" ]; then
   cp "$OUT" "/sdcard/Download/DSH-Go/chaincheck-1.0.0-alpha.apk"
   echo "已复制到 /sdcard/Download/DSH-Go/chaincheck-1.0.0-alpha.apk"
+
+  # 本地发版暂存：release/ 不入库，APK 走 GitHub Releases（tools/release-github.js 从这里取）
+  VERSION="$(node -p "require('$ROOT/package.json').version" 2>/dev/null || true)"
+  if [ -n "$VERSION" ]; then
+    mkdir -p "$ROOT/release"
+    cp "$OUT" "$ROOT/release/chaincheck-$VERSION.apk"
+    echo "已暂存 release/chaincheck-$VERSION.apk（不入库）"
+    echo "发版：node tools/release-github.js --notes-file docs/RELEASE-$VERSION.md"
+  fi
 fi
 
 echo "完成：$OUT"

@@ -4,8 +4,9 @@ dist/
 android/build/
 *.apk
 
-# …但发布用的 APK 要入库，方便直接下载
-!release/*.apk
+# 发布用的 APK 挂在 GitHub Releases 上，不进仓库
+# release/ 只是本地暂存，tools/release-github.js 从这里取附件
+release/
 
 # 签名文件由 android/build.sh 自动生成
 android/debug.keystore
