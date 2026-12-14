@@ -60,6 +60,12 @@ public class MainActivity extends Activity {
         s.setAllowContentAccess(true);
         s.setAllowFileAccessFromFileURLs(true);
         s.setAllowUniversalAccessFromFileURLs(true);
+        /* 手机上这页是单列布局，缩放没意义，关掉能省一圈手势计算 */
+        s.setSupportZoom(false);
+        s.setBuiltInZoomControls(false);
+        s.setDisplayZoomControls(false);
+        s.setMediaPlaybackRequiresUserGesture(true);
+        s.setDefaultTextEncodingName("utf-8");
 
         web.addJavascriptInterface(new Bridge(), "ChainBridge");
 

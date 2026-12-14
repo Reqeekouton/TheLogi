@@ -8,7 +8,7 @@
 
   const CC = (root.ChainKernel = root.ChainKernel || {});
 
-  CC.VERSION = '0.5.0-alpha';
+  CC.VERSION = '1.0.0-alpha';
   CC.IR_VERSION = 'chain-ir/0.1';
 
   CC.KIND_LABELS = {
@@ -91,11 +91,104 @@
     return PREDICATE_NAMES[predicate] || predicate;
   };
 
+  /* ---------------- 日历：纯整数运算，绝不用 Date ---------------- */
+
+  /* 公历日期 → 天序号（1970-01-01 为 0）。Howard Hinnant 的 days_from_civil。 */
+  CC.dayOfDate = function (y, m, d) {
+    if (!Number.isInteger(y) || !Number.isInteger(m) || !Number.isInteger(d)) return null;
+    if (m < 1 || m > 12) return null;
+    const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+    const dim = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1];
+    if (d < 1 || d > dim) return null;
+    const yy = y - (m <= 2 ? 1 : 0);
+    const era = Math.floor(yy / 400);
+    const yoe = yy - era * 400;
+    const doy = Math.floor((153 * (m + (m > 2 ? -3 : 9)) + 2) / 5) + d - 1;
+    const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
+    return era * 146097 + doe - 719468;
+  };
+
+  /* 天序号 → 'YYYY-MM-DD'。 */
+  CC.dateOfDay = function (z) {
+    if (!Number.isInteger(z)) return null;
+    let n = z + 719468;
+    const era = Math.floor(n / 146097);
+    const doe = n - era * 146097;
+    const yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365);
+    const y0 = yoe + era * 400;
+    const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100));
+    const mp = Math.floor((5 * doy + 2) / 153);
+    const d = doy - Math.floor((153 * mp + 2) / 5) + 1;
+    const m = mp + (mp < 10 ? 3 : -9);
+    const y = y0 + (m <= 2 ? 1 : 0);
+    const p2 = function (v) { return v < 10 ? '0' + v : String(v); };
+    return y + '-' + p2(m) + '-' + p2(d);
+  };
+
+  /* 接受 'YYYY-MM-DD' 或 'YYYY/MM/DD'，返回天序号；不合法返回 null。 */
+  CC.parseDate = function (text) {
+    if (typeof text !== 'string') return null;
+    const m = /^\s*(\d{4})[-/](\d{1,2})[-/](\d{1,2})\s*$/.exec(text);
+    if (!m) return null;
+    return CC.dayOfDate(Number(m[1]), Number(m[2]), Number(m[3]));
+  };
+
   /*
    * 把 IR 变成可查询的索引。
    * 返回 { title, text, terms, nodes, byId, edges, rules, warnings, dropped, hasText }
    * 结构性问题抛 IRInvalid；节点级问题进 warnings 并丢弃该节点（激进拒收，防幻觉）。
    */
+  /*
+   * storyTime = 故事时间，和叙事序位（time）是两回事。
+   * time 是"读者读到的第几段"，只能用来归组和排阅读顺序；
+   * storyTime 是"故事里到底哪天"，时间类判定只认它。
+   *
+   * 形状（单一带 type 的对象，不给字符串/对象双类型）：
+   *   { type: 'absolute', date: '2026-07-08' }
+   *   { type: 'after', ref: 'n1' }        在 n1 之后
+   *   { type: 'before', ref: 'n1' }       在 n1 之前
+   *   { type: 'offset', ref: 'n1', days: 3 }   在 n1 之后 3 天
+   *   { type: 'start' } / { type: 'end' }  需要 doc.baseDate / doc.endDate
+   */
+  function normalizeStory(raw, where, warnings) {
+    if (raw === undefined || raw === null || raw === '') return null;
+    if (!isObj(raw)) {
+      warnings.push({ code: 'story_time_invalid', message: where + ' 的 storyTime 必须是对象，已忽略' });
+      return null;
+    }
+    const type = String(raw.type || '').toLowerCase();
+    if (type === 'absolute') {
+      const day = CC.parseDate(raw.date || raw.value);
+      if (day === null) {
+        warnings.push({
+          code: 'story_time_invalid',
+          message: where + ' 的 storyTime.date 不是合法日期（要 YYYY-MM-DD）：' + (raw.date || raw.value),
+        });
+        return null;
+      }
+      return { type: 'absolute', day: day };
+    }
+    if (type === 'start' || type === 'end') return { type: type };
+    if (type === 'after' || type === 'before' || type === 'offset') {
+      const ref = raw.ref || raw.target;
+      if (typeof ref !== 'string' || !ref) {
+        warnings.push({ code: 'story_time_invalid', message: where + ' 的 storyTime 缺少 ref，已忽略' });
+        return null;
+      }
+      if (type === 'offset') {
+        const days = Number(raw.days);
+        if (!Number.isInteger(days) || Math.abs(days) > 36500) {
+          warnings.push({ code: 'story_time_invalid', message: where + ' 的 storyTime.days 必须是 -36500~36500 的整数' });
+          return null;
+        }
+        return { type: 'offset', ref: ref, days: days };
+      }
+      return { type: type, ref: ref };
+    }
+    warnings.push({ code: 'story_time_invalid', message: where + ' 的 storyTime.type 不认识：' + (raw.type || '（空）') });
+    return null;
+  }
+
   /*
    * chain-ir/0.1 的方言适配器。
    * 这是唯一知道这套字段拼写的地方——内核其他文件只认内部模型。
@@ -111,6 +204,8 @@
     const dropped = [];
     const doc = isObj(raw.doc) ? raw.doc : {};
     const text = typeof doc.text === 'string' ? doc.text : '';
+    const baseDay = CC.parseDate(doc.baseDate);
+    const endDay = CC.parseDate(doc.endDate);
 
     const terms = new Map();
     (Array.isArray(raw.terms) ? raw.terms : []).forEach(function (t, i) {
@@ -168,6 +263,7 @@
         target: n.target || null,
         requires: Array.isArray(n.requires) ? n.requires.slice() : [],
         confidence: typeof n.confidence === 'number' ? n.confidence : null,
+        story: normalizeStory(n.storyTime, where, warnings),
       };
 
       if (node.kind === 'attr') {
@@ -238,6 +334,8 @@
       byId: byId,
       edges: edges,
       rules: rules,
+      baseDay: baseDay,
+      endDay: endDay,
       warnings: warnings,
       dropped: dropped,
     };

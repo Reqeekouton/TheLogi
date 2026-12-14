@@ -46,6 +46,19 @@ AI ──▶ 方言层 chain-ir/0.1（可换、可加）
 - AI 的引文在原文里定位不到 → 整条丢弃（`review_finding_no_quote`），或依据作废（`review_quote_not_found`）。
 - **记忆只动可信度，不动严重度**。人标注"不是问题"的条目进 `hidden` 折叠区，不消失。
 
+### 时间的两条轴（1.0 起）
+
+| | `time` | `storyTime` |
+|---|---|---|
+| 含义 | 叙事序位（读者读到的第几段） | 故事时间（哪天） |
+| 谁用 | `attributes` 归组、`claims` 判断阅读顺序 | `order` 的先后校验与成环检测 |
+| 不填 | 允许 | 允许，**不填就不做时间校验** |
+
+- 时间判定只在两边都能解析成**真实日期**时才做；否则记 `time_unresolved` 警告，不报冲突。
+- 日历是纯整数运算（`CC.dayOfDate` / `CC.dateOfDay` / `CC.parseDate`），不看系统时钟。
+- 时间表达式成环报 `time_cycle`（1 级），靠显式环检测，不靠递归崩栈。
+- 1.0 移除了 `time_tie`：同一日期不等于"不能分先后"，它只会制造误报。
+
 ---
 
 ## 二、地基：不可插拔
@@ -78,7 +91,7 @@ AI ──▶ 方言层 chain-ir/0.1（可换、可加）
 |---|---|---|
 | `CC.VERSION` | `string` | 内核版本 |
 | `CC.IR_VERSION` | `string` | 默认方言版本 |
-| `CC.CONTRACT_VERSION` | `number` | 本契约版本，当前 `2` |
+| `CC.CONTRACT_VERSION` | `number` | 本契约版本，当前 `3` |
 | `CC.SEVERITY` | `{HARD:1,MISSING:2,WEAK:3}` | 严重度 |
 | `CC.SEVERITY_LABEL` | `{1,2,3}→string` | 中文名 |
 | `CC.KIND_LABELS` | `{kind}→string` | 节点类型名 |

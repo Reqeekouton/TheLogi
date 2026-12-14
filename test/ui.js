@@ -53,7 +53,7 @@ function fakeResponse(payload, status) {
 async function main() {
   ok('内核已注入页面', () => {
     assert.ok(window.ChainKernel, 'window.ChainKernel 不存在');
-    assert.strictEqual(window.ChainKernel.VERSION, '0.5.0-alpha');
+    assert.strictEqual(window.ChainKernel.VERSION, '1.0.0-alpha');
   });
 
   ok('示例下拉里有全部语料', () => {
@@ -150,7 +150,8 @@ async function main() {
     assert.strictEqual(body.messages[1].content, CASES[0].text, 'user 里应该是原文');
     assert.strictEqual(body.temperature, 0);
 
-    assert.strictEqual(doc.querySelectorAll('#out .card').length, 2, '应渲染出 2 张卡片');
+    assert.strictEqual(doc.querySelectorAll('#out .card').length, 2,
+      '应渲染出 2 张卡片；实际输出开头：' + $('out').textContent.slice(0, 160));
     assert.ok($('ir').value.indexOf('chain-ir/0.1') !== -1, 'IR 应回填到输入框');
 
     await sleep(80);
@@ -234,7 +235,7 @@ async function main() {
     const md = new window.File(['# 第一章\n\n林昭今年二十六岁。'], 'draft.md', { type: 'text/markdown' });
     Object.defineProperty($('file'), 'files', { value: [md], configurable: true });
     $('file').dispatchEvent(new window.Event('change'));
-    await sleep(60);
+    await sleep(220);   /* 普通日志攒 150ms 才画，等它落屏 */
     assert.ok($('text').value.indexOf('林昭今年二十六岁') !== -1, '.md 内容没读进来');
     assert.ok($('logView').textContent.indexOf('draft.md') !== -1, '日志里没有文件名');
   });
@@ -321,11 +322,12 @@ async function main() {
     assert.strictEqual($('testCfg').disabled, false, '按钮应恢复');
   });
 
-  ok('判定日志写明 IR 来源', () => {
+  await okAsync('判定日志写明 IR 来源', async () => {
     $('logClear').click();
     const sel = $('samples');
     sel.value = 'case-02';
     sel.dispatchEvent(new window.Event('change'));
+    await sleep(220);
     assert.ok($('logView').textContent.indexOf('来源：样例 case-02') !== -1, '日志里没写来源');
   });
 
@@ -339,7 +341,7 @@ async function main() {
     let called = false;
     window.fetch = () => { called = true; return fakeResponse({}, 200); };
     $('ai').click();
-    await sleep(40);
+    await sleep(220);
     assert.strictEqual(called, false, '不该发请求');
     assert.ok(doc.querySelector('#out .notice'), '应是中性提示');
     assert.strictEqual(doc.querySelector('#out .err'), null, '不该出红块');

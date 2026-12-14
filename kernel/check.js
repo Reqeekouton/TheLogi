@@ -103,6 +103,55 @@
     });
   }
 
+  /*
+   * 故事时间求值。只认 storyTime，绝不拿叙事序位当时间。
+   * 返回 { resolve(id) → {day} | {cycle:true} | null, cycles: [[id...]] }。
+   * 环检测在这里完成：不许靠递归到栈溢出。
+   */
+  CC.resolveStory = function (index) {
+    const memo = new Map();
+    const cycles = [];
+    const path = [];
+
+    function walk(id) {
+      if (memo.has(id)) return memo.get(id);
+      const node = index.byId.get(id);
+      if (!node || !node.story) {
+        memo.set(id, null);
+        return null;
+      }
+      const at = path.indexOf(id);
+      if (at !== -1) {
+        cycles.push(path.slice(at).concat([id]));
+        return { cycle: true };
+      }
+      path.push(id);
+      let result = null;
+      const st = node.story;
+      if (st.type === 'absolute') {
+        result = { day: st.day };
+      } else if (st.type === 'start') {
+        result = index.baseDay != null ? { day: index.baseDay } : null;
+      } else if (st.type === 'end') {
+        result = index.endDay != null ? { day: index.endDay } : null;
+      } else {
+        const ref = index.byId.get(st.ref);
+        const base = ref ? walk(ref.id) : null;
+        if (base && base.cycle) {
+          result = { cycle: true };
+        } else if (base) {
+          const delta = st.type === 'after' ? 1 : (st.type === 'before' ? -1 : st.days);
+          result = { day: base.day + delta };
+        }
+      }
+      path.pop();
+      memo.set(id, result);
+      return result;
+    }
+
+    return { resolve: walk, cycles: cycles };
+  };
+
   /* C2 时序：成环，以及 before 边与时间锚互斥。 */
   function checkOrder(index, out) {
     const adj = new Map();
@@ -160,32 +209,67 @@
       if (!color.has(id)) walk(id);
     });
 
-    // before 边与显式时间锚比较
+    /* T0：时间先后只在"两边都能算成真实日期"时才判。
+     * 算不出来就不查，并留一条警告——宁可漏，不可吵。 */
+    const story = CC.resolveStory(index);
+    /* 先把所有带故事时间的节点都求一遍：成环未必落在 before 边上，得主动走一遍。 */
+    index.nodes.forEach(function (n) {
+      if (n.story) story.resolve(n.id);
+    });
+    const seenCycle = new Set();
+    story.cycles.forEach(function (cycle) {
+      const ids = cycle.slice(0, -1);
+      const key = ids.slice().sort().join(',');
+      if (seenCycle.has(key)) return;
+      seenCycle.add(key);
+      const names = ids.map(function (id) {
+        const n = index.byId.get(id);
+        return '「' + ((n && (n.ref || n.quote)) || id) + '」';
+      });
+      push(out, {
+        type: 'time_cycle',
+        severity: CC.SEVERITY.HARD,
+        title: '故事时间的先后绕成了一个圈',
+        detail: '这几件事互相"在对方之前"：' + names.join(' → ') + ' → 又回到第一件。无论怎么排都说不通。',
+        suggestion: '挑一处改掉：把"之后/之前"改成同一时间，或补一个真实日期把先后定下来。',
+        nodes: ids,
+      });
+    });
+
+    let unresolved = 0;
+    let checked = 0;
     index.edges.forEach(function (e) {
       if (e.rel !== 'before') return;
       const a = index.byId.get(e.from);
       const b = index.byId.get(e.to);
-      if (!a || !b || a.time === null || b.time === null) return;
-      if (a.time > b.time) {
+      if (!a || !b) return;
+      const ra = story.resolve(a.id);
+      const rb = story.resolve(b.id);
+      if (!ra || !rb || ra.cycle || rb.cycle || ra.day == null || rb.day == null) {
+        unresolved += 1;
+        return;
+      }
+      checked += 1;
+      if (ra.day > rb.day) {
         push(out, {
           type: 'time_order_conflict',
           severity: CC.SEVERITY.HARD,
-          title: '时间锚与事件先后顺序冲突',
-          detail: '文中说「' + a.ref + '」在「' + b.ref + '」之前，但时间标注是 ' + a.time + ' 和 ' + b.time + '，正好反了。',
-          suggestion: '只能改一处：调整事件的叙述顺序，或修正时间标注。',
-          nodes: [a.id, b.id],
-        });
-      } else if (a.time === b.time) {
-        push(out, {
-          type: 'time_tie',
-          severity: CC.SEVERITY.WEAK,
-          title: '同一时间点却分先后',
-          detail: '「' + (a.ref || a.quote) + '」与「' + (b.ref || b.quote) + '」被排在先后，却共用了时间锚 ' + a.time + '。',
-          suggestion: '给其中一件事单独的时间，或把"先后"改成"同时"。',
+          title: '事件先后和故事日期对不上',
+          detail: '文中说「' + (a.ref || a.quote) + '」发生在「' + (b.ref || b.quote) + '」之前，' +
+            '可给出的日期正好相反：前者 ' + CC.dateOfDay(ra.day) + '，后者 ' + CC.dateOfDay(rb.day) + '。',
+          suggestion: '改一处：把日期改对，或把"谁先谁后"改对。',
           nodes: [a.id, b.id],
         });
       }
     });
+
+    if (unresolved) {
+      index.warnings.push({
+        code: 'time_unresolved',
+        message: '有 ' + unresolved + ' 组事件先后没有可用的故事日期，已跳过时间校验（不报错，免得误伤）。' +
+          (checked ? '' : '想让它生效，就给这些事件补 storyTime 或 doc.baseDate。'),
+      });
+    }
   }
 
   /* C3 规则：if 全成立，而 then 被否定。 */

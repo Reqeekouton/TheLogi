@@ -18,7 +18,7 @@ const { spawnSync } = require('child_process');
 const CC = require('../kernel');
 const cases = require('./corpus.json');
 
-const HARD = new Set(['attr_conflict', 'before_cycle', 'time_order_conflict', 'rule_violation']);
+const HARD = new Set(['attr_conflict', 'before_cycle', 'time_order_conflict', 'time_cycle', 'rule_violation']);
 
 function hasZ3() {
   const r = spawnSync('z3', ['-version'], { encoding: 'utf8' });
@@ -43,8 +43,13 @@ cases.forEach(function (c) {
   const out = spawnSync('z3', ['-smt2', tmp], { encoding: 'utf8' });
   const verdict = (out.stdout || '').trim().split('\n')[0];
 
-  const wantHard = (c.expected || []).some(function (e) { return HARD.has(e.type); });
+  /* 不变量是「内核报 1 级 ⇔ SMT 不可满足」，所以期望值取内核自己的判定。 */
+  const wantHard = result.stats.bySeverity[1] > 0;
   const want = wantHard ? 'unsat' : 'sat';
+  const corpusSays = (c.expected || []).some(function (e) { return HARD.has(e.type); });
+  if (corpusSays !== wantHard) {
+    console.log('  注意：' + c.id + ' 语料期望与内核判定不一致（语料该更新了）');
+  }
   const ok = verdict === want;
   if (!ok) bad += 1;
 

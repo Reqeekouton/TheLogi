@@ -34,7 +34,8 @@ echo "1/6 生成前端产物"
 node "$ROOT/build.js"
 rm -rf "$WORK"
 mkdir -p "$WORK/classes" "$WORK/assets" "$WORK/out"
-cp "$ROOT/dist/chaincheck.html" "$WORK/assets/app.html"
+cp "$ROOT"/dist/app/* "$WORK/assets/"
+echo "    资源：$(ls "$WORK/assets" | tr '\n' ' ')"
 
 echo "2/6 编译 Java"
 javac -source 8 -target 8 -Xlint:-options \
@@ -55,7 +56,7 @@ $QEMU "$BT/aapt2" link \
   -A "$WORK/assets" \
   -R "$WORK/res.zip" \
   --min-sdk-version 21 --target-sdk-version 34 \
-  --version-code 7 --version-name 0.5.0
+  --version-code 10 --version-name 1.0.0
 
 python3 - "$WORK/unsigned.apk" "$WORK/out/classes.dex" <<'PY'
 import shutil, sys, zipfile
@@ -96,8 +97,8 @@ PY
 ls -lh "$OUT" | awk '{print "  体积 " $5}'
 
 if [ "${1:-}" = "--deploy" ]; then
-  cp "$OUT" "/sdcard/Download/DSH-Go/chaincheck-0.5.0.apk"
-  echo "已复制到 /sdcard/Download/DSH-Go/chaincheck-0.5.0.apk"
+  cp "$OUT" "/sdcard/Download/DSH-Go/chaincheck-1.0.0-alpha.apk"
+  echo "已复制到 /sdcard/Download/DSH-Go/chaincheck-1.0.0-alpha.apk"
 fi
 
 echo "完成：$OUT"

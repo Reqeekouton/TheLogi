@@ -4,6 +4,9 @@ dist/
 android/build/
 *.apk
 
+# …但发布用的 APK 要入库，方便直接下载
+!release/*.apk
+
 # 签名文件由 android/build.sh 自动生成
 android/debug.keystore
 

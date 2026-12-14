@@ -68,25 +68,42 @@
 
     if (index.nodes.length) L.push('');
 
-    L.push('; ---- 事件时间：时间锚 + 先后关系 ----');
-    L.push('; 事件节点、以及任何出现在 before 边上的节点都带时间常量');
+    L.push('; ---- 事件时间：故事日期 + 先后关系 ----');
+    L.push('; 注意：只有 storyTime（真实日期）进约束；叙事序位 time 不参与时间推理，');
+    L.push(';      它只用来把"同一场景"的属性归到一组。这与内核判定严格同构。');
     const timeIds = new Set();
     index.nodes.forEach(function (n) {
       if (n.kind === 'event') timeIds.add(n.id);
+      if (n.story) timeIds.add(n.id);
     });
     index.edges.forEach(function (e) {
       if (e.rel !== 'before') return;
       timeIds.add(e.from);
       timeIds.add(e.to);
     });
-    timeIds.forEach(function (id) {
-      const n = index.byId.get(id);
-      if (!n) return;
-      L.push('(declare-const time_' + name(id) + ' Int)');
-      if (n.time !== null) {
-        L.push('(assert (! (= time_' + name(id) + ' ' + n.time + ') :named ' + name('t_' + id) + '))');
-      }
-    });
+    if (timeIds.size) {
+      timeIds.forEach(function (id) {
+        L.push('(declare-const time_' + name(id) + ' Int)');
+      });
+      timeIds.forEach(function (id) {
+        const n = index.byId.get(id);
+        if (!n || !n.story) return;
+        const st = n.story;
+        const tid = 'time_' + name(id);
+        const tag = ' :named ' + name('t_' + id);
+        if (st.type === 'absolute') {
+          L.push('(assert (! (= ' + tid + ' ' + st.day + ')' + tag + '))');
+        } else if (st.type === 'start' && index.baseDay != null) {
+          L.push('(assert (! (= ' + tid + ' ' + index.baseDay + ')' + tag + '))');
+        } else if (st.type === 'end' && index.endDay != null) {
+          L.push('(assert (! (= ' + tid + ' ' + index.endDay + ')' + tag + '))');
+        } else if (st.type === 'after' || st.type === 'before' || st.type === 'offset') {
+          const delta = st.type === 'after' ? 1 : (st.type === 'before' ? -1 : st.days);
+          L.push('(assert (! (= ' + tid + ' (+ time_' + name(st.ref) + ' ' + delta + '))' + tag + '))');
+        }
+      });
+      L.push('');
+    }
 
     index.edges.forEach(function (e, i) {
       if (e.rel !== 'before') return;

@@ -11,8 +11,9 @@
   const CC = (root.ChainKernel = root.ChainKernel || {});
 
   /* 接口形状的版本号。与 CC.VERSION 无关：改契约才动它。
-   * v2：冲突多出 keys（语义键，给记忆用）与 confidence / ai（复核结论）。 */
-  CC.CONTRACT_VERSION = 2;
+   * v2：冲突多出 keys（语义键，给记忆用）与 confidence / ai（复核结论）。
+   * v3：时间分两轴（叙事序位 / 故事时间），time_tie 移除，新增 time_cycle。 */
+  CC.CONTRACT_VERSION = 3;
 
   /* 地基：任何方言、任何扩展包都改变不了这四条。 */
   CC.INVARIANTS = ['quote_located', 'severity_three', 'deterministic', 'traceable'];
@@ -40,7 +41,7 @@
   /* 核心冲突类型。扩展包不得冒用，否则等于冒充内核判定。 */
   CC.CORE_TYPES = new Set([
     'attr_conflict', 'value_drift', 'unit_conflict',
-    'before_cycle', 'time_order_conflict', 'time_tie',
+    'before_cycle', 'time_order_conflict', 'time_cycle',
     'rule_violation', 'claim_broken', 'premise_after', 'term_drift',
     'ai_finding',
   ]);

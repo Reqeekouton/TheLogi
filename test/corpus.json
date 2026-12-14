@@ -472,7 +472,7 @@
   },
   {
     "id": "case-08",
-    "name": "南疆的路程",
+    "name": "南疆（倒叙，故事日期一致）",
     "text": "那年冬天，林昭已经在南疆了。\n可三个月前，他才刚从青崖派动身。\n动身之前，他一直守在山上的藏经阁。",
     "ir": {
       "ir": "chain-ir/0.1",
@@ -492,21 +492,34 @@
           "kind": "event",
           "quote": "林昭已经在南疆了",
           "ref": "到南疆",
-          "time": 3
+          "time": 3,
+          "storyTime": {
+            "type": "absolute",
+            "date": "2027-01-15"
+          }
         },
         {
           "id": "n2",
           "kind": "event",
           "quote": "才刚从青崖派动身",
           "ref": "动身",
-          "time": 1
+          "time": 1,
+          "storyTime": {
+            "type": "offset",
+            "ref": "n3",
+            "days": 1
+          }
         },
         {
           "id": "n3",
           "kind": "event",
           "quote": "一直守在山上的藏经阁",
           "ref": "守山",
-          "time": 2
+          "time": 2,
+          "storyTime": {
+            "type": "absolute",
+            "date": "2026-10-01"
+          }
         }
       ],
       "edges": [
@@ -523,15 +536,7 @@
       ],
       "rules": []
     },
-    "expected": [
-      {
-        "type": "time_order_conflict",
-        "nodes": [
-          "n2",
-          "n3"
-        ]
-      }
-    ]
+    "expected": []
   },
   {
     "id": "case-09",
@@ -835,5 +840,160 @@
         ]
       }
     ]
+  },
+  {
+    "id": "case-11",
+    "name": "动身日期与到南疆的先后矛盾",
+    "text": "那年冬天，林昭已经在南疆了。\n可三个月前，他才刚从青崖派动身。",
+    "ir": {
+      "ir": "chain-ir/0.1",
+      "doc": {
+        "title": "南疆·矛盾版",
+        "text": ""
+      },
+      "terms": [
+        {
+          "id": "t1",
+          "name": "林昭",
+          "exclusive": []
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "kind": "event",
+          "quote": "林昭已经在南疆了",
+          "ref": "到南疆",
+          "storyTime": {
+            "type": "absolute",
+            "date": "2027-01-15"
+          }
+        },
+        {
+          "id": "n2",
+          "kind": "event",
+          "quote": "才刚从青崖派动身",
+          "ref": "动身",
+          "storyTime": {
+            "type": "offset",
+            "ref": "n1",
+            "days": 30
+          }
+        }
+      ],
+      "edges": [
+        {
+          "from": "n2",
+          "to": "n1",
+          "rel": "before"
+        }
+      ],
+      "rules": []
+    },
+    "expected": [
+      {
+        "type": "time_order_conflict",
+        "nodes": [
+          "n2",
+          "n1"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "case-12",
+    "name": "故事时间成环",
+    "text": "他在天亮前出发。\n可他是在抵达之后才出发的。",
+    "ir": {
+      "ir": "chain-ir/0.1",
+      "doc": {
+        "title": "顺序·成环",
+        "text": ""
+      },
+      "terms": [
+        {
+          "id": "t1",
+          "name": "他",
+          "exclusive": []
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "kind": "event",
+          "quote": "他在天亮前出发",
+          "ref": "出发",
+          "storyTime": {
+            "type": "after",
+            "ref": "n2"
+          }
+        },
+        {
+          "id": "n2",
+          "kind": "event",
+          "quote": "在抵达之后才出发",
+          "ref": "抵达",
+          "storyTime": {
+            "type": "after",
+            "ref": "n1"
+          }
+        }
+      ],
+      "edges": [],
+      "rules": []
+    },
+    "expected": [
+      {
+        "type": "time_cycle",
+        "nodes": [
+          "n1",
+          "n2"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "case-13",
+    "name": "两场戏，只有叙事序位（必须不报）",
+    "text": "那年冬天，林昭已经在南疆了。\n可三个月前，他才刚从青崖派动身。",
+    "ir": {
+      "ir": "chain-ir/0.1",
+      "doc": {
+        "title": "南疆·仅序位",
+        "text": ""
+      },
+      "terms": [
+        {
+          "id": "t1",
+          "name": "林昭",
+          "exclusive": []
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "kind": "event",
+          "quote": "林昭已经在南疆了",
+          "ref": "到南疆",
+          "time": 3
+        },
+        {
+          "id": "n2",
+          "kind": "event",
+          "quote": "才刚从青崖派动身",
+          "ref": "动身",
+          "time": 1
+        }
+      ],
+      "edges": [
+        {
+          "from": "n2",
+          "to": "n1",
+          "rel": "before"
+        }
+      ],
+      "rules": []
+    },
+    "expected": []
   }
 ]

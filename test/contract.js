@@ -127,7 +127,7 @@ ok('冻结接口全部存在且类型正确', function () {
     assert.strictEqual(typeof CC[k], need[k], '冻结接口 ' + k + ' 类型不对');
   });
   assert.ok(CC.CORE_TYPES instanceof Set, 'CORE_TYPES 必须是 Set');
-  assert.strictEqual(CC.CONTRACT_VERSION, 2, 'CONTRACT_VERSION 应为 2');
+  assert.strictEqual(CC.CONTRACT_VERSION, 3, 'CONTRACT_VERSION 应为 3');
 });
 
 ok('严重度只有三档，且是 1/2/3', function () {
@@ -655,6 +655,108 @@ ok('每条冲突都给出可信度与理由', function () {
     assert.ok(['高', '中', '低'].indexOf(c.confidenceLabel) !== -1, '可信度档位不对');
     assert.ok(Array.isArray(c.confidenceReasons) && c.confidenceReasons.length, '缺可信度理由');
   });
+});
+
+
+/* ---------------- 14. 时间模型：故事时间 ≠ 叙事序位 ---------------- */
+
+ok('日历是纯整数运算，闰年与跨月都对', function () {
+  assert.strictEqual(CC.dateOfDay(CC.dayOfDate(2024, 2, 29)), '2024-02-29', '闰日');
+  assert.strictEqual(CC.dateOfDay(CC.dayOfDate(2023, 2, 28) + 1), '2023-03-01', '跨月');
+  assert.strictEqual(CC.dateOfDay(CC.dayOfDate(2026, 12, 31) + 1), '2027-01-01', '跨年');
+  assert.strictEqual(CC.parseDate('2026-02-30'), null, '不存在的日期要拒绝');
+  assert.strictEqual(CC.parseDate('2026-7-8'), CC.parseDate('2026-07-08'), '两种写法同一天');
+});
+
+ok('storyTime 四种写法都能解析', function () {
+  function storyOf(extra) {
+    const ir = demoIR();
+    ir.doc.baseDate = '2026-01-01';
+    ir.doc.endDate = '2026-12-31';
+    ir.nodes[0].storyTime = extra;
+    const idx = CC.normalize(ir);
+    return idx.nodes[0].story;
+  }
+  assert.strictEqual(storyOf({ type: 'absolute', date: '2026-03-01' }).day, CC.parseDate('2026-03-01'));
+  assert.deepStrictEqual(storyOf({ type: 'after', ref: 'n2' }), { type: 'after', ref: 'n2' });
+  assert.deepStrictEqual(storyOf({ type: 'offset', ref: 'n2', days: 3 }), { type: 'offset', ref: 'n2', days: 3 });
+  assert.deepStrictEqual(storyOf({ type: 'start' }), { type: 'start' });
+});
+
+ok('非法 storyTime 被忽略并留警告，不影响节点', function () {
+  const ir = demoIR();
+  ir.nodes[0].storyTime = { type: 'absolute', date: '2026-13-45' };
+  ir.nodes[1].storyTime = '不是对象';
+  const r = CC.run(ir);
+  assert.strictEqual(r.warnings.filter(function (w) { return w.code === 'story_time_invalid'; }).length, 2);
+  assert.strictEqual(r.stats.nodes, 2, '节点本身不能被丢');
+});
+
+ok('只有叙事序位、没有故事日期时，不做时间判定', function () {
+  const ir = {
+    ir: 'chain-ir/0.1',
+    doc: { title: '倒叙', text: '那年冬天他到了南疆。\n可三个月前他才动身。' },
+    terms: [{ id: 't1', name: '他', exclusive: [] }],
+    nodes: [
+      { id: 'n1', kind: 'event', quote: '那年冬天他到了南疆', ref: '到南疆', time: 3 },
+      { id: 'n2', kind: 'event', quote: '可三个月前他才动身', ref: '动身', time: 1 },
+    ],
+    edges: [{ from: 'n2', to: 'n1', rel: 'before' }],
+    rules: [],
+  };
+  const r = CC.run(ir);
+  assert.strictEqual(r.conflicts.length, 0, '不该拿叙事序位当时间：' + JSON.stringify(r.conflicts.map(function (c) { return c.type; })));
+  assert.ok(r.warnings.some(function (w) { return w.code === 'time_unresolved'; }), '应留下"跳过时间校验"的说明');
+});
+
+ok('有了故事日期，真正的先后矛盾才报', function () {
+  const ir = {
+    ir: 'chain-ir/0.1',
+    doc: { title: '矛盾', text: '那年冬天他到了南疆。\n可三个月前他才动身。' },
+    terms: [{ id: 't1', name: '他', exclusive: [] }],
+    nodes: [
+      { id: 'n1', kind: 'event', quote: '那年冬天他到了南疆', ref: '到南疆', storyTime: { type: 'absolute', date: '2027-01-15' } },
+      { id: 'n2', kind: 'event', quote: '可三个月前他才动身', ref: '动身', storyTime: { type: 'offset', ref: 'n1', days: 30 } },
+    ],
+    edges: [{ from: 'n2', to: 'n1', rel: 'before' }],
+    rules: [],
+  };
+  const r = CC.run(ir);
+  const hit = r.conflicts.filter(function (c) { return c.type === 'time_order_conflict'; })[0];
+  assert.ok(hit, '应该报先后矛盾');
+  assert.strictEqual(hit.severity, 1);
+  assert.strictEqual(/\b(20[0-9]{6}|2051[0-9])\b/.test(hit.detail + hit.title), false,
+    '报告里不该出现内部天序号');
+  assert.ok(/2027-01-15/.test(hit.detail), '应该用读者能懂的日期说话');
+});
+
+ok('故事时间成环报 time_cycle，不递归崩掉', function () {
+  const ir = {
+    ir: 'chain-ir/0.1',
+    doc: { title: '环', text: '他在天亮前出发。\n可他是在抵达之后才出发的。' },
+    terms: [{ id: 't1', name: '他', exclusive: [] }],
+    nodes: [
+      { id: 'n1', kind: 'event', quote: '他在天亮前出发', ref: '出发', storyTime: { type: 'after', ref: 'n2' } },
+      { id: 'n2', kind: 'event', quote: '在抵达之后才出发', ref: '抵达', storyTime: { type: 'after', ref: 'n1' } },
+    ],
+    edges: [],
+    rules: [],
+  };
+  const r = CC.run(ir);
+  const hit = r.conflicts.filter(function (c) { return c.type === 'time_cycle'; })[0];
+  assert.ok(hit, '应该报时间成环');
+  assert.strictEqual(hit.severity, 1);
+  assert.deepStrictEqual(hit.nodes.slice().sort(), ['n1', 'n2']);
+});
+
+ok('引用了不存在的事件时，storyTime 判为算不出，不报假冲突', function () {
+  const ir = demoIR();
+  ir.nodes[0].storyTime = { type: 'after', ref: 'n99' };
+  ir.nodes[1].storyTime = { type: 'absolute', date: '2026-01-01' };
+  const r = CC.run(ir);
+  assert.strictEqual(r.conflicts.filter(function (c) { return /time_/.test(c.type); }).length, 0);
+  assert.strictEqual(r.conflicts.filter(function (c) { return c.type === 'attr_conflict'; }).length, 1,
+    '属性冲突不受影响');
 });
 
 /* ---------------- 收尾 ---------------- */

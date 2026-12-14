@@ -39,7 +39,7 @@
 ## 手机 APK
 
 ```bash
-android/build.sh --deploy     # 产物复制到 /sdcard/Download/DSH-Go/chaincheck-0.5.0.apk
+android/build.sh --deploy     # 产物复制到 /sdcard/Download/DSH-Go/chaincheck-1.0.0-alpha.apk
 ```
 
 安装：文件管理器点开 APK，允许"安装未知应用"。要求 Android 5.0 以上。
@@ -111,7 +111,7 @@ npm run all                                   # 语料评测 + z3 交叉验证 +
 
 地基四条，任何方言和插件都动不了：引文必须可定位、严重度只有三级、确定性、每条冲突可回溯。
 
-冻结接口、预留接口、守门规则的完整清单在 [`kernel/CONTRACT.md`](kernel/CONTRACT.md)，`test/contract.js` 的 45 项守着它。
+冻结接口、预留接口、守门规则的完整清单在 [`kernel/CONTRACT.md`](kernel/CONTRACT.md)，`test/contract.js` 的 52 项守着它。
 
 扩展包长这样——加一个检查器和一个渲染器，内核一行不改：
 
@@ -129,38 +129,84 @@ CC.render('lint:summary', result);
 ## 目录
 
 ```
-ir/SPEC.md       中间语言规范（唯一接口层）
-ir/prompt.md     抽取提示词（自然语言 → IR）
-docs/IR-MERGE.md 两份中间语言的定位对照（老的 JSON 定义 vs chain-ir）
-docs/BETA-PLAN.md beta 施工单：两个内核、两份 IR 的取长补短与验收
-kernel/CONTRACT.md 内核契约：地基 / 半层 / 外围，冻结与预留接口
-kernel/core.js   方言适配 + 校验 + 引文定位 + 索引
-kernel/memory.js 记忆：跨篇 / 跨作品 / 跨类型的标注，只影响可信度
-kernel/adjudicate.js AI 复核意见的守门与合并（AI 指路，内核定性）
-kernel/check.js  约束编译 + 局部求解 + 分级
-kernel/smt.js    IR → SMT-LIB（给 z3 / cvc5 交叉验证）
-kernel/api.js    扩展包注册 + 冲突守门 + Result 契约 + 渲染器
-kernel/report.js 报告渲染 + 评测指标
-packs/lint.js    扩展包示例（预留接口的验收样本）
-test/corpus.json 10 篇标注语料（15 处埋点 + 干净对照 + 2 篇长文样本）
-test/z3.js       内核判定 ⇔ SMT 可满足性，逐篇对齐
-test/contract.js 契约测试：纯函数、接口形状、扩展包守门
-test/ui.js       jsdom 加载真实页面，模拟点击、假接口
-android/         APK 外壳（MainActivity + 清单 + 五步构建脚本）
-android/res/     启动图标（由 android/icon-src.webp 生成）
-android/make-icons.py 换图标用：换源图重跑即可
-cli.js / build.js / ui/app.html
+ir/SPEC.md          中间语言规范（唯一接口层）：两种时间、五种节点、边与规则
+ir/prompt.md        抽取提示词（自然语言 → IR）
+kernel/             后端：只认 IR，不认 HTML，不做 I/O
+  core.js           方言适配 + 校验 + 引文定位 + 日历
+  check.js          约束编译 + 局部求解 + 分级 + 故事时间求值
+  smt.js            IR → SMT-LIB（给 z3 / cvc5 交叉验证）
+  api.js            扩展包注册 + 冲突守门 + Result 契约 + 渲染器
+  memory.js         记忆：跨篇 / 跨作品 / 跨类型的标注，只影响可信度
+  adjudicate.js     AI 复核意见的守门与合并（AI 指路，内核定性）
+  report.js         人话报告 + 分区 + 评测指标
+ui/                 前端：只认 Result，不碰判定
+  app.html          结构
+  app.css           样式（独立文件）
+  app.js            交互逻辑（独立文件）
+  polyfill.js       旧机型兼容层（旧 WebView 的最小补丁）
+packs/lint.js       扩展包示例（预留接口的验收样本）
+test/               契约 52 项 / 语料 13 篇 / z3 交叉验证 / 页面 34 项
+docs/               中间语言对照、Beta 施工单、项目说明
+android/            APK 外壳（MainActivity + 清单 + 五步构建脚本）
+tools/              发布与样例工具（走 GitHub API 的推送、日志样例生成）
+release/            入库的发布版 APK
+build.js            构建：dist/chaincheck.html（单文件）+ dist/app/（分文件）
+cli.js              命令行：node cli.js --eval test/corpus.json
 ```
+
+前端与后端之间只有两样东西：**IR 进、Result 出**。改界面不用碰内核，改判定不用碰界面。
 
 ## alpha 验收：已经拿到的
 
 - [x] IR 能编译：产出的 SMT-LIB 被 z3 4.8 正确解析并求解
 - [x] 内核与 z3 **逐篇同构**：有硬矛盾 ⇔ unsat，10/10 一致
 - [x] 每处冲突可回溯：引文 + 节点 id + 行号
-- [x] 标注语料 15/15 全中，0 误报，干净样本不误伤
-- [x] 内核契约 45 项通过（纯函数纪律、接口形状、扩展包守门、Result 契约、确定性）
+- [x] 标注语料 16/16 全中，0 误报，干净样本不误伤（13 篇）
+- [x] 内核契约 52 项通过（纯函数纪律、接口形状、扩展包守门、Result 契约、确定性）
 - [x] 页面端到端 34 项通过（含 AI 请求构造、401 报错、文件读入、拒收伪造引文、日志与崩溃回读）
 - [x] 可编译、可签名、可安装的 APK
+
+## 1.0.0-alpha：公开 Alpha 版
+
+这是第一个对外的版本。三件事一起做完了。
+
+**一、时间模型推倒重来（T0）。**
+之前 `time` 是"读者读到的第几段"，却被当成"故事里的第几天"用，
+于是倒叙、插叙、双线叙事全被打成矛盾——你朋友那三条误报就是这么来的。
+现在两种时间彻底分开：
+
+| | `time` | `storyTime` |
+|---|---|---|
+| 含义 | 叙事序位（第几段） | 故事时间（哪天） |
+| 用途 | 把同一场戏归组 | 先后校验、成环检测 |
+| 缺省 | 可不填 | 可不填，**不填就不查时间** |
+
+时间判定只在两边都能算成**真实日期**时才做；算不出来就跳过，并在报告里留一句
+"有 N 组事件先后没有可用的故事日期，已跳过"。日期运算是纯整数日历，不读系统时钟。
+时间表达式连成环会报 `time_cycle`（1 级），用环检测，不再靠递归到栈溢出。
+
+**二、前端与后端拆开。**
+`ui/` 现在是一个真正的目录：`app.html` 结构、`app.css` 样式、`app.js` 交互、`polyfill.js` 兼容层。
+`build.js` 一次产出两种形态：
+
+- `dist/chaincheck.html` —— 单文件，浏览器打开就能用，也能整份发人
+- `dist/app/` —— 分文件，APK 里用的就是它
+
+**三、能跑在更多手机上。**
+- 兼容层补了 `Object.assign` / `closest` / `padStart` / `includes` / `find`（Android 5~7 的老 WebView 常常缺）
+- 真的缺 `Promise` / `fetch` 的机器，顶部给一条明确横幅，而不是白屏；本地判定照常可用
+- 关掉 WebView 缩放，少一圈手势计算
+- 日志渲染改成 150ms 合并刷新（错误仍然立即出），旧机型不再每次写日志都重排 DOM
+- 启动日志新增"界面就绪耗时"，真机上能量
+- 资源从单个大 HTML 拆成 6 个文件，APK 仍只有 186 KB
+
+**版本号规则**（以后照这个来，不再 0.1 一跳）：
+
+| 号段 | 含义 |
+|---|---|
+| `1.x` | Alpha 公开线；成体系的更新才进 `1.x` |
+| `2.x` | Beta |
+| `3.x` | Release |
 
 ## 0.5.0：从"硬匹配"到"人机一起判"
 

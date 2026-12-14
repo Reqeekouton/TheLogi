@@ -12,14 +12,20 @@
 2. 只抽**可机械判定**的内容：数值、属性取值、事件先后、条件句、术语定义、结论及其前提。
 3. 不抽：修辞、情绪、评价性形容词、猜测、伏笔。
 4. 同一实体必须在 `terms` 里只出现一次，用同一个 `id`。指代（他/她/那人）若无法确定指向，**不要建节点**。
-5. `time` 只在原文有明确时间锚时填写，用整数序位（第一章=1，此后递增；"三年后"这类相对时间也按序位给数）。没有时间锚就不填，不要猜。
+5. `time` 是**叙事序位**：读者读到的第几段（第一章=1，往后递增）。它只用来把"同一场戏"的东西归组，**不代表故事里的时间**。没把握就不填。
+5b. `storyTime` 是**故事时间**，只在原文真的给出了时间时才填，四种写法：
+   - `{"type":"absolute","date":"2026-07-08"}` 原文写了具体日期或能唯一确定的年份+季节+日
+   - `{"type":"after","ref":"n1"}` / `{"type":"before","ref":"n1"}` 相对另一件事，"ref" 填节点 id
+   - `{"type":"offset","ref":"n1","days":3}` 在某件事之后 N 天
+   - `{"type":"start"}` / `{"type":"end"}` 全文的开始 / 结束（需要调用方给基准日期）
+   **没有可换算的时间就不要填 storyTime。** 写"那年冬天"但不知道是哪一年时，宁可不填——内核查不到就不查，不会瞎报。
 6. `exclusive` 只填**设定上不可能同时有两个值**的属性：年龄、身高、姓名、门派、生死状态。可以随剧情变化的属性（心境、位置、修为）**不要**填。
 7. `predicate` 用中文短名词（"年龄""门派""心境"），读者看报告时不用翻译。确实要用英文键时，必须在顶层 `predicates` 里给中文对照。
 
 ## 节点类型速查
 
 - `attr`：主语在某时点等于某个值。`{kind:"attr", subject:"t1", predicate:"age", value:26, unit:"岁"}`
-- `event`：发生了某件事，用于时序。`{kind:"event", ref:"抵达山门"}`
+- `event`：发生了某件事，用于时序。`{kind:"event", ref:"抵达山门", storyTime:{type:"absolute",date:"2026-03-01"}}`
 - `definition`：术语定义。`{kind:"definition", term:"t3", def:"以血为引的禁术"}`
 - `claim`：作者的结论/判断。`{kind:"claim", requires:["n7"]}`
 - `neg`：否定前文某条。`{kind:"neg", target:"n9"}`
@@ -32,7 +38,8 @@
   "doc": {"title": "..."},
   "terms": [{"id": "t1", "name": "林昭", "exclusive": ["age", "sect"]}],
   "nodes": [
-    {"id": "n1", "kind": "attr", "quote": "林昭今年二十六岁", "subject": "t1", "predicate": "age", "value": 26, "unit": "岁", "time": 1}
+    {"id": "n1", "kind": "attr", "quote": "林昭今年二十六岁", "subject": "t1", "predicate": "age", "value": 26, "unit": "岁", "time": 1},
+    {"id": "n2", "kind": "event", "quote": "他十二岁入门", "ref": "入门", "storyTime": {"type": "after", "ref": "n3"}}
   ],
   "edges": [{"from": "n2", "to": "n1", "rel": "before"}],
   "rules": [{"id": "r1", "if": ["n3"], "then": ["n4"]}]
@@ -44,6 +51,7 @@
 - 每条 quote 都能在原文里 Ctrl+F 找到？
 - 每个 subject 都在 terms 里？
 - 有没有把"可能""据说"当成确定值？
+- `storyTime` 是不是每条都能换算成具体日期？换算不了的是不是已经删了？
 - 有没有为了凑数抽了不相干的句子？
 
 有任何一条不过，删掉对应节点再输出。
