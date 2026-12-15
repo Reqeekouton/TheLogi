@@ -68,6 +68,7 @@ beforeEach(() => {
   try { localStorage.clear(); } catch (e) { /* 忽略 */ }
   try { LOG.clear(); LOG.flush(); } catch (e) { /* 忽略 */ }
   state.view = 'check';
+  state.checkTab = 'input';
   state.text = '';
   state.ir = '';
   state.reportHtml = '';
@@ -86,6 +87,7 @@ beforeEach(() => {
   state.doc.baseDate = '';
   state.theme = 'auto';
   state.resolvedTheme = 'dark';
+  state.nativeInfo = '';
   state.update.status = 'idle';
   state.update.message = '';
   state.update.result = null;
@@ -113,15 +115,42 @@ describe('界面迁移到 Vue 后的功能', () => {
     expect(window.ChainKernel.VERSION).toBe(CC.VERSION);
   });
 
-  it('底部有四个 Tab，可以切换', async () => {
+  it('底部三个 Tab：检查 / 设置 / 日志，可以切换', async () => {
     const w = mountApp();
     const tabs = w.findAll('.tabbar button');
-    expect(tabs.length).toBe(4);
-    await tabs[2].trigger('click');
+    expect(tabs.length).toBe(3);
+    expect(tabs.some((t) => t.text().includes('报告'))).toBe(false);
+    await tabs[1].trigger('click');
     expect(state.view).toBe('settings');
-    expect(w.findAll('.tabbar button')[2].classes()).toContain('active');
-    await w.findAll('.tabbar button')[3].trigger('click');
+    expect(w.findAll('.tabbar button')[1].classes()).toContain('active');
+    await w.findAll('.tabbar button')[2].trigger('click');
     expect(state.view).toBe('log');
+  });
+
+  it('检查页里用「原文 / 结果」子 Tab 切换', async () => {
+    const w = mountApp();
+    expect(state.checkTab).toBe('input');
+    expect(w.find('#checkTabInput').attributes('aria-selected')).toBe('true');
+    await runCase(w, CASES[0]);
+    expect(state.view).toBe('check');
+    expect(state.checkTab).toBe('report');
+    expect(w.find('#checkTabReport').classes()).toContain('active');
+    expect(w.find('#out').exists()).toBe(true);
+    await w.find('#checkTabInput').trigger('click');
+    expect(state.checkTab).toBe('input');
+    expect(w.find('#ir').exists()).toBe(true);
+  });
+
+  it('旧版停在「报告」Tab 时，升级后落到检查页的结果子 Tab', async () => {
+    localStorage.setItem('chaincheck.tab.v1', 'report');
+    localStorage.setItem('chaincheck.ai', JSON.stringify({
+      baseUrl: 'https://example.test', model: 'test-model',
+      key: 'sk-test-not-a-real-key-0000', review: false,
+    }));
+    mountApp();
+    await flush(10);
+    expect(state.view).toBe('check');
+    expect(state.checkTab).toBe('report');
   });
 
   it('示例下拉里有全部语料', async () => {
@@ -130,10 +159,15 @@ describe('界面迁移到 Vue 后的功能', () => {
     expect(opts.length).toBe(CASES.length + 1);
   });
 
-  it('中间语言 IR 在设置 Tab 里', async () => {
+  it('文档归属与记忆、IR 都在第一页，设置页不再放它们', async () => {
     const w = mountApp();
-    expect(w.find('.view-settings #ir').exists()).toBe(true);
-    expect(w.find('.view-check #ir').exists()).toBe(false);
+    for (const id of [
+      'docName', 'workName', 'docType', 'baseDate', 'memStats',
+      'memExport', 'memImport', 'memClear', 'ir', 'run', 'samples', 'copy', 'clear',
+    ]) {
+      expect(w.find('.view-check #' + id).exists()).toBe(true);
+      expect(w.find('.view-settings #' + id).exists()).toBe(false);
+    }
   });
 
   it('粘贴 IR 后能点出冲突卡片', async () => {

@@ -16,7 +16,7 @@ function onClick(ev) {
   <section class="view view-report">
     <div v-if="state.reviewing" class="working">内核结果已经在了，正在让 AI 通读复核…</div>
     <div v-if="!state.reportHtml" class="notice">
-      还没有结果。去「检查」贴原文，点「AI 抽取并检查」；或在「设置」里用内核跑一段 IR。
+      还没有结果。在「原文」里贴原文并点「AI 抽取并检查」；或手动填好 IR 后点「只用内核检查」。
     </div>
     <div v-else id="out" class="out" v-html="state.reportHtml" @click="onClick"></div>
   </section>

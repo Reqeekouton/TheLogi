@@ -7,6 +7,23 @@ import { PROMPT } from '../data.js';
 import { CC } from '../kernel.js';
 import { maskKey, keyProblem, httpHint } from './config.js';
 
+/*
+ * CapacitorHttp 把 fetch 交给原生网络栈后不会响应 AbortController，
+ * 超时必须自己 race；浏览器里同时仍会 abort。
+ */
+function withTimeout(promise, ms, onTimeout) {
+  let timer = 0;
+  const timeout = new Promise(function (_, reject) {
+    timer = setTimeout(function () {
+      if (onTimeout) onTimeout();
+      const e = new Error('timeout');
+      e.name = 'AbortError';
+      reject(e);
+    }, ms);
+  });
+  return Promise.race([promise, timeout]).finally(function () { clearTimeout(timer); });
+}
+
 export function parseIR(content) {
   const s = String(content).trim()
     .replace(/^```(?:json)?/i, '')
@@ -49,7 +66,6 @@ export function extractWithAI(text, cfg) {
   };
   const payload = JSON.stringify(body);
   const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-  const timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 180000);
 
   LOG.info('AI 请求',
     'POST ' + cfg.baseUrl + '/chat/completions' +
@@ -59,12 +75,12 @@ export function extractWithAI(text, cfg) {
   LOG.info('本次请求的提示词（system）', PROMPT);
   LOG.info('本次请求的原文（user）', text);
 
-  return fetch(cfg.baseUrl + '/chat/completions', {
+  return withTimeout(fetch(cfg.baseUrl + '/chat/completions', {
     method: 'POST',
     signal: ctrl ? ctrl.signal : undefined,
     headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cfg.key },
     body: payload,
-  }).then(function (res) {
+  }), 180000, function () { if (ctrl) ctrl.abort(); }).then(function (res) {
     return res.text().then(function (t) {
       const ms = Date.now() - started;
       const head = res.status + ' · ' + ms + 'ms · ' + t.length + ' 字节';
@@ -119,7 +135,8 @@ export function extractWithAI(text, cfg) {
       throw to;
     }
     const msg = String((e && e.message) || e);
-    if (e instanceof TypeError || msg.indexOf('Failed to fetch') !== -1 || msg.indexOf('NetworkError') !== -1) {
+    if (e instanceof TypeError ||
+        /Failed to fetch|NetworkError|Unable to resolve host|Failed to connect|Connection refused|Network is unreachable|CLEARTEXT|net::ERR_/i.test(msg)) {
       const ne = new Error('请求没发出去。依次检查：\n' +
         '1. 手机能不能上网；\n' +
         '2. 接口地址是否写对（当前：' + cfg.baseUrl + '），要照服务商文档给的 base_url 填；\n' +
@@ -129,8 +146,6 @@ export function extractWithAI(text, cfg) {
       throw ne;
     }
     throw e;
-  }).finally(function () {
-    clearTimeout(timer);
   });
 }
 
@@ -141,13 +156,19 @@ export function failAi(e) {
   if (e && e.hint === 'notice') {
     LOG.warn('AI 未发出：' + msg, detail);
     state.reportHtml = '<div class="notice">' + CC.esc(msg) + '</div>';
-    state.view = 'report';
+    state.view = 'check';
+    state.checkTab = 'report';
     return;
   }
   const stack = (e && e.stack && !e.status && e.hint !== 'check-key') ? '\n\n' + e.stack : '';
   LOG.error('AI 调用失败', msg + detail + stack);
   state.reportHtml = '<div class="err">' + CC.esc(msg) + '</div>';
-  state.view = (e && e.hint === 'check-key') ? 'settings' : 'report';
+  if (e && e.hint === 'check-key') {
+    state.view = 'settings';
+  } else {
+    state.view = 'check';
+    state.checkTab = 'report';
+  }
 }
 
 /* ---------- AI 复核：让会读上下文的那一方发言 ---------- */
@@ -183,20 +204,17 @@ export function reviewWithAI(result, text, cfg) {
   LOG.info('AI 复核输入', payload);
 
   const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-  const timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 120000);
 
-  return Promise.resolve().then(function () {
-    return fetch(cfg.baseUrl + '/chat/completions', {
-      method: 'POST',
-      signal: ctrl ? ctrl.signal : undefined,
-      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cfg.key },
-      body: JSON.stringify({
-        model: cfg.model,
-        temperature: 0,
-        messages: [{ role: 'user', content: payload }],
-      }),
-    });
-  }).then(function (res) {
+  return withTimeout(fetch(cfg.baseUrl + '/chat/completions', {
+    method: 'POST',
+    signal: ctrl ? ctrl.signal : undefined,
+    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cfg.key },
+    body: JSON.stringify({
+      model: cfg.model,
+      temperature: 0,
+      messages: [{ role: 'user', content: payload }],
+    }),
+  }), 120000, function () { if (ctrl) ctrl.abort(); }).then(function (res) {
     return res.text().then(function (t) {
       const ms = Date.now() - started;
       if (!res.ok) {
@@ -223,8 +241,6 @@ export function reviewWithAI(result, text, cfg) {
     const reviewed = CC.adjudicate(result, parsed);
     LOG.info('AI 复核结果', JSON.stringify(reviewed.review));
     return reviewed;
-  }).finally(function () {
-    clearTimeout(timer);
   });
 }
 
@@ -244,9 +260,8 @@ export function testConnection(cfg) {
     'POST ' + cfg.baseUrl + '/chat/completions' +
     '\nmodel=' + cfg.model + ' · max_tokens=1 · Key ' + maskKey(cfg.key));
   const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-  const timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 30000);
 
-  return fetch(cfg.baseUrl + '/chat/completions', {
+  return withTimeout(fetch(cfg.baseUrl + '/chat/completions', {
     method: 'POST',
     signal: ctrl ? ctrl.signal : undefined,
     headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cfg.key },
@@ -256,7 +271,7 @@ export function testConnection(cfg) {
       max_tokens: 1,
       messages: [{ role: 'user', content: 'ping' }],
     }),
-  }).then(function (res) {
+  }), 30000, function () { if (ctrl) ctrl.abort(); }).then(function (res) {
     return res.text().then(function (t) {
       const ms = Date.now() - started;
       LOG.info('连接测试响应', res.status + ' · ' + ms + 'ms · ' + t.length + ' 字节\n' + t.slice(0, 2000));
@@ -268,7 +283,5 @@ export function testConnection(cfg) {
   }).catch(function (e) {
     LOG.error('连接测试没发出去', String((e && e.message) || e));
     return { ok: false, hint: '请求没发出去，先检查网络' };
-  }).finally(function () {
-    clearTimeout(timer);
   });
 }

@@ -53,7 +53,7 @@ App 里第一次要配置 AI：
 
 Key 只存本机，请求直连你填的服务商；原文只发给他，内核与报告全在本地跑。
 
-**为什么 APK 比浏览器版好用**：WebView 放开了 `file://` 页面的跨域限制，任何 OpenAI 兼容服务商都能直连；浏览器里这一步常被 CORS 挡掉。另外 `<input type="file">` 接的是系统文件选择器：不设 MIME 过滤（安卓按 MIME 过滤、后缀列表不可靠，HyperOS / OriginOS 上尤其明显），选完由页面自己判断是不是纯文本，PDF / Word / 图片会给明确提示而不是塞一堆乱码。
+**为什么 APK 能直连各家接口**：网络请求走 CapacitorHttp 原生桥，不受浏览器 CORS 限制；页面本身从本地 https 源加载，没有放开 `file://` 跨域。另外 `<input type="file">` 接的是系统文件选择器：不设 MIME 过滤（安卓按 MIME 过滤、后缀列表不可靠，HyperOS / OriginOS 上尤其明显），选完由页面自己判断是不是纯文本，PDF / Word / 图片会给明确提示而不是塞一堆乱码。
 
 **日志（小范围测试用）**
 
@@ -72,9 +72,9 @@ Key 只存本机，请求直连你填的服务商；原文只发给他，内核�
 
 AI 设置面板里还有两个东西专门用来防填错：Key 框下面常驻一行指纹（`已填 sk-…cdef · 共 35 位`），填成模型名会当场标红；旁边「测一下连接」用 `max_tokens:1` 探一次，直接告诉你 401 / 402 / 429 还是正常。
 
-**为什么不用 Gradle**：Gradle 要下载几百 MB 依赖、每次构建还要联网解析。这里手工五步链（javac → d8 → aapt2 → zipalign → apksigner），SDK 装一次，之后构建 5 秒，且只看得到每个环节。壳只有 150 行 Java，界面全在 `assets/app.html`，改界面不用重编 Java。
+**标准 H5 / WebView 构建（1.0.2 起）**：Android 端用 Capacitor 8 + Gradle（Gradle 8.14.3 / AGP 8.13，compileSdk / targetSdk 36，minSdk 24）。页面是多文件前端，由 Capacitor 的本地 https 源加载；正常页面不再用 `file://`（只有迁移旧本地数据的隐藏 WebView 读一次旧源），也不再开启 `setAllowFileAccessFromFileURLs` / `setAllowUniversalAccessFromFileURLs`。需要 Node 22.12+、JDK 21、Android SDK 36；手机上构建时，SDK 里 x86_64 的 `aapt2` 仍由 qemu 代跑。
 
-浏览器版仍然保留：`dist/chaincheck.html`，单文件、离线、双击即用。
+浏览器版仍然保留：`dist/chaincheck.html`，单文件、离线、双击即用；APK 不再用它（APK 使用 `dist/web/` 的多文件产物）。1.0.1-alpha 的手工壳归档在 `legacy/android-manual/`。
 
 ## 命令行
 
@@ -148,14 +148,16 @@ ui/                 旧前端（迁移期保留）：只认 Result，不碰判�
 web/                新前端（Vue 3 + Vite）
   index.html        入口页
   src/main.js       挂载 #app；按顺序副作用导入内核 7 个文件
-  src/App.vue       底部导航 + 四个页面
-  src/views/        检查 / 报告 / 设置 / 日志
-  src/lib/          config / ai / session / update / theme / files / exportFile
+  src/App.vue       底部导航（检查 / 设置 / 日志）
+  src/views/        检查（页内「原文 / 结果」子 Tab）/ 设置 / 日志
+  src/lib/          config / ai / session / update / theme / files / exportFile / native
   src/styles/       tokens.css（日夜两套配色）+ app.css
 packs/lint.js       扩展包示例（预留接口的验收样本）
-test/               契约 52 项 / 语料 13 篇 / z3 交叉验证 / 界面 Vitest 39 项
+test/               契约 52 项 / 语料 13 篇 / z3 交叉验证 / 界面 Vitest 41 项
 docs/               中间语言对照、Beta 施工单、项目说明
-android/            APK 外壳（MainActivity + 清单 + 五步构建脚本）
+android/            Capacitor 8 + Gradle 的标准 Android 工程；build.sh 是便捷包装
+capacitor.config.json  Capacitor 配置（本地 https 源、CapacitorHttp）
+legacy/android-manual/ 旧手工 Android 壳归档（1.0.1 及以前）
 tools/              发布与样例工具（GitHub 推送、发 Release、日志样例）
 release/            本地发版暂存（不入库；APK 发到 GitHub Releases）
 build.js            旧构建（迁移期保留）：dist/chaincheck.html + dist/app/
@@ -171,7 +173,7 @@ cli.js              命令行：node cli.js --eval test/corpus.json
 - [x] 每处冲突可回溯：引文 + 节点 id + 行号
 - [x] 标注语料 16/16 全中，0 误报，干净样本不误伤（13 篇）
 - [x] 内核契约 52 项通过（纯函数纪律、接口形状、扩展包守门、Result 契约、确定性）
-- [x] 界面（Vue）测试 39 项通过（含 AI 请求构造、401 报错、文件读入、拒收伪造引文、日志与崩溃回读、更新检测）
+- [x] 界面（Vue）测试 41 项通过（含 AI 请求构造、401 报错、文件读入、拒收伪造引文、日志与崩溃回读、更新检测、页内子 Tab 与模块搬家）
 - [x] 可编译、可签名、可安装的 APK
 
 ## 1.0.0-alpha：公开 Alpha 版
@@ -230,7 +232,7 @@ APK 不进仓库，仓库里只有源码。
 
 - `web/` 下是新的 Vite 工程：`App.vue` + 四个页面（检查 / 报告 / 设置 / 日志）
 - 内核 7 个文件原样导入，一个字节没改；契约测试仍守 52 项
-- 单文件版与多文件版都保留：`dist/chaincheck.html`（APK 用，`file://` 单文件最稳）+ `dist/web/`（多文件，本地调试 / 未来 Web 宿主）
+- 单文件版与多文件版都保留：`dist/chaincheck.html`（单文件离线浏览器版）+ `dist/web/`（多文件；1.0.2 起 APK 使用它，也用于本地调试 / 未来 Web 宿主）；1.0.1-alpha 的 APK 曾临时使用单文件 + `file://` + 全放行，1.0.2 已换掉
 - 浏览器基线改成 Chrome 84+（Android 7.0 起，minSdk 24）；老 WebView 会提示更新
 - 界面测试从 jsdom 迁到 **Vitest + @vue/test-utils**，39 项通过
 
@@ -252,6 +254,35 @@ APK 不进仓库，仓库里只有源码。
 - 生成清单的小工具：`tools/publish-update.js`，步骤见 `docs/UPDATES.md`
 
 原生开发的可行性评估写在 `docs/NATIVE-EVAL.md`：**结论是不启动**，列为待办。
+
+## 1.0.2-alpha：检查/报告合并、第一页重组、标准 H5/WebView
+
+这一版把界面重新排列，并把 1.0.1-alpha 的临时打包方式换成了标准 H5 / WebView 方案。版本号仍在 1.x 的 Alpha 线内。
+
+**一、界面调整。**
+
+- 底部导航从四个 Tab 缩成三个：检查 / 设置 / 日志；「报告」不再单独占一个底部 Tab
+- 检查页内用「原文 / 结果」两个子 Tab 切换；AI 抽取、手动 IR、示例运行后的结果都在「结果」里
+- 「文档归属与记忆」和「中间语言 IR（可手动粘贴 / 微调）」从设置页移到检查页第一页
+- 设置页只剩外观、AI 设置、抽取提示词、关于与更新
+- 旧版停在「报告」Tab 的用户升级后自动落到检查页的「结果」子 Tab
+
+**二、标准 H5 / WebView。**
+
+- Android 端迁到 **Capacitor 8 + Gradle**（Gradle 8.14.3 / AGP 8.13），不再用手工 javac → d8 → aapt2 链
+- APK 里是多文件前端（`index.html` + `assets/*.js/*.css`），WebView 从 Capacitor 的本地 https 源加载
+- 正常页面去掉 `file://`、`setAllowFileAccessFromFileURLs`、`setAllowUniversalAccessFromFileURLs`（仅旧数据迁移的隐藏 WebView 读一次旧 `file://` 源）
+- 网络请求走 CapacitorHttp 原生桥（AI 接口和更新清单）；「去下载」用官方 AppLauncher，分享用官方 Share
+- 保存文件到「下载」、读取崩溃记录、背景色、应用信息保留为本地原生插件 `ChainNative`
+- 旧的手工壳归档在 `legacy/android-manual/`；单文件浏览器版仍保留，APK 不再使用
+- 从 1.0.1 升级时会把旧 `file://` 源下的本机设置 / 记忆读出来搬到新源（首次启动执行一次；真机尚未验证）
+- minSdk 24（Android 7.0）不变；versionCode 12
+
+**三、构建与测试。**
+
+- `bash android/build.sh --deploy` 现在先构建多文件前端、再 `cap sync`、再 Gradle 出包
+- 构建需要 Node 22.12+、JDK 21 和 Android SDK 36；手机上仍用 qemu 跑 x86_64 aapt2
+- 界面测试 41 项（新增页内子 Tab、模块搬家、旧 Tab 升级迁移）；内核测试不变：契约 52、语料 16/0/0、z3 13/13
 
 ## 0.5.0：从"硬匹配"到"人机一起判"
 

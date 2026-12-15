@@ -235,15 +235,19 @@ Alpha 的任务是证明「IR 能编译、能求解、能回溯到原句」，�
 
 ## 八、1.0.1-alpha 之后的待办
 
-界面调整（2026-12-14 提出；1.0.1-alpha 先保持原样）：
+工程与架构（2026-12-15 定，已在 1.0.2-alpha 做完）：
 
-- [ ] **检查与报告合成一页**：现在是底部四个 Tab 里的两个页面，太违和。底部不再单列「报告」；在「检查」页内部用 Tab 或其他方式展示结果，抽取完成后不跳页。底部导航相应变成「检查 / 设置 / 日志」（或评估后再定）。
-- [ ] **文档归属与记忆、IR 移到第一页**：把现在放在「设置」里的「文档归属与记忆」（文档名、作品 / 世界、文档类型、记忆）和中间语言 IR（可手动黏贴 / 微调）移到第一页，与原文同屏；IR 不再只藏在设置里。
+- [x] **WebView 标准化**：按 `docs/ENGINEERING-STANDARDS.md` 改掉 1.0.1-alpha 的非标准做法——前端多文件构建进 APK、WebView 从 Capacitor 本地 https 源加载、去掉 `file://` 与 `setAllowUniversalAccessFromFileURLs` 等放宽、跨域请求走 CapacitorHttp、构建采用 Capacitor 8 + Gradle。单文件 `dist/chaincheck.html` 只保留给浏览器离线版；旧壳归档在 `legacy/android-manual/`。
+
+界面调整（2026-12-14 提出，已在 1.0.2-alpha 做完）：
+
+- [x] **检查与报告合成一页**：底部不再单列「报告」；在「检查」页内部用「原文 / 结果」子 Tab 展示，抽取完成后自动切到「结果」但不跳页。底部导航变成「检查 / 设置 / 日志」。
+- [x] **文档归属与记忆、IR 移到第一页**：把原来在「设置」里的「文档归属与记忆」（文档名、作品 / 世界、文档类型、记忆）和中间语言 IR（可手动黏贴 / 微调）移到第一页，与原文同屏。
 
 - [x] **更新检测**：清单 `latest.json`（versionCode / sha256 / url / notes），启动自动查（24h 节流）+ 设置里手动查；「去下载」跳系统浏览器。步骤见 `docs/UPDATES.md`。
 - [ ] **更新检测真机冒烟**：Cloudflare Pages/R2 建好后，把清单地址填进 `web/src/lib/update.js` 的 `DEFAULT_MANIFEST_URL`（或设置里填），再在真机上点一次「检查更新」。
 - [ ] **CORS 实测**：在套壳 WebView 里用假 Key 对各家接口点一次「测一下连接」——读到 401 说明没被跨域拦；结果记进文档。以后有 Web 宿主再谈代理。
-- [ ] **换壳评估**：Capacitor / 新的原生 WebView 壳（本轮仍用手工 WebView 壳 + build.sh）。
+- [x] **换壳**：1.0.2-alpha 已改用 Capacitor 8 + Gradle（见 `docs/ENGINEERING-STANDARDS.md`）；原生重写仍不启动。
 - [ ] **原生开发**：评估见 `docs/NATIVE-EVAL.md`，结论暂不启动；重估条件见该文。
 - [ ] **插件守门补强**：插件产出的 severity 只能 2/3（与 AI 复核同规则）；写 `docs/PACK-SPEC.md` 把插件格式定下来。
 - [ ] **旧前端收尾**：`ui/`、`test/ui.js`、`build.js` 在新界面稳定后退役（需项目负责人确认）。

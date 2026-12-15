@@ -5,6 +5,7 @@
  */
 import { state, toast } from '../store.js';
 import { LOG } from './log.js';
+import { openExternal } from './native.js';
 
 const KEY = 'chaincheck.update.v1';
 const URL_KEY = 'chaincheck.update.url';
@@ -46,6 +47,10 @@ export function setManifestUrl(u) {
 }
 
 export function currentVersionCode() {
+  if (typeof __VERSION_CODE__ !== 'undefined') {
+    const built = Number(__VERSION_CODE__);
+    if (built > 0) return built;
+  }
   if (window.ChainBridge && window.ChainBridge.versionCode) {
     try {
       const v = Number(window.ChainBridge.versionCode());
@@ -145,17 +150,8 @@ export function openUpdateUrl(url) {
     toast('下载地址不合法');
     return;
   }
-  if (window.ChainBridge && window.ChainBridge.open) {
-    try {
-      window.ChainBridge.open(u);
-      return;
-    } catch (e) {
-      LOG.warn('原生打开链接失败，改用浏览器', String((e && e.message) || e));
-    }
-  }
-  try {
-    window.open(u, '_blank');
-  } catch (e) {
+  openExternal(u).catch(function (e) {
+    LOG.warn('打开下载地址失败', String((e && e.message) || e));
     toast('打不开下载地址');
-  }
+  });
 }

@@ -4,8 +4,8 @@
  *
  * 用法（在项目根目录下）：
  *   node tools/release-github.js                        # 按 package.json 版本发版
- *   node tools/release-github.js -v 1.0.1-alpha         # 指定版本
- *   node tools/release-github.js -a android/build/chaincheck.apk
+ *   node tools/release-github.js -v 1.0.2-alpha         # 指定版本
+ *   node tools/release-github.js -a release/chaincheck-1.0.2-alpha.apk
  *   node tools/release-github.js --notes-file docs/NOTES-1.0.0-alpha.md
  *   node tools/release-github.js --draft                # 先存草稿，人工检查后再公开
  *   node tools/release-github.js --prerelease=false     # 当正式版发（默认 alpha/beta 算预发布）
@@ -15,7 +15,7 @@
  *   - 版本从 package.json 的 version 读
  *   - tag 用 v<version>，标题用 <version>
  *   - APK 默认找 release/chaincheck-<version>.apk，
- *     找不到再试 android/build/chaincheck.apk
+ *     找不到再试 android/app/build/outputs/apk/release/app-release.apk
  *   - 同名版本已存在时复用那个 Release：更新说明、替换同名附件（可重复发版）
  */
 'use strict';
@@ -110,7 +110,7 @@ function humanSize(n) {
   if (!apkPath) {
     const candidates = [
       'release/chaincheck-' + version + '.apk',
-      'android/build/chaincheck.apk',
+      'android/app/build/outputs/apk/release/app-release.apk',
     ];
     apkPath = candidates.map(function (p) { return path.join(ROOT, p); })
       .find(function (p) { return fs.existsSync(p); }) || '';
@@ -118,7 +118,7 @@ function humanSize(n) {
     apkPath = path.join(ROOT, apkPath);
   }
   if (!apkPath || !fs.existsSync(apkPath)) {
-    throw new Error('找不到 APK：先跑 bash android/build.sh，或用 -a 指定路径');
+    throw new Error('找不到 APK：先跑 bash android/build.sh --deploy，或用 -a 指定路径');
   }
   const apkName = path.basename(apkPath);
   const apkBuf = fs.readFileSync(apkPath);
@@ -132,7 +132,7 @@ function humanSize(n) {
       '## 链检 ' + version,
       '',
       '- 下载 `' + apkName + '`（' + humanSize(apkBuf.length) + '）直接安装',
-      '- 需要 Android 5.0 及以上',
+      '- 需要 Android 7.0 及以上',
       '',
       '详细改动见仓库 README 对应版本一节。',
     ].join('\n');
@@ -186,16 +186,28 @@ function humanSize(n) {
   if (!stale.length) console.log('    无需清理');
 
   console.log('4/4 上传 APK');
-  // 二进制走 uploads.github.com，Content-Type 必须是 application/octet-stream
+  // 附件按扩展名给正确的 MIME：
+  //   .apk 用 application/vnd.android.package-archive，GitHub 才会显示成安卓安装包、
+  //   点一下直接下载；用 application/octet-stream 会先跳到中间页，要多点一次。
+  const MIME_BY_EXT = {
+    '.apk': 'application/vnd.android.package-archive',
+    '.html': 'text/html; charset=utf-8',
+    '.json': 'application/json',
+    '.md': 'text/markdown; charset=utf-8',
+    '.txt': 'text/plain; charset=utf-8',
+    '.zip': 'application/zip',
+  };
+  const ext = path.extname(apkName).toLowerCase();
+  const mime = MIME_BY_EXT[ext] || 'application/octet-stream';
   const uploaded = await gh(
     UPLOAD + '/repos/' + REPO + '/releases/' + release.id + '/assets?name=' + encodeURIComponent(apkName),
     {
       method: 'POST',
-      contentType: 'application/octet-stream',
+      contentType: mime,
       body: apkBuf,
     }
   );
-  console.log('    ' + uploaded.name + '（' + humanSize(uploaded.size) + '）');
+  console.log('    ' + uploaded.name + '（' + humanSize(uploaded.size) + '，' + (uploaded.content_type || mime) + '）');
   console.log('    下载 ' + uploaded.browser_download_url);
 
   console.log('');

@@ -193,7 +193,8 @@ export function runWith(ir, source) {
     '\n原文 ' + text.length + ' 字 · IR ' + JSON.stringify(ir).length + ' 字符' +
     '\n记忆范围 ' + JSON.stringify(memoryCtx(res)) + '\n' + summarizeResult(res));
   renderResult();
-  state.view = 'report';
+  state.view = 'check';
+  state.checkTab = 'report';
   if (res.stats.nodes > 0 && res.conflicts.length && reviewEnabled()) {
     startReview(res, text);
   }
@@ -271,14 +272,16 @@ export function annotate(cid, act) {
 export function showError(msg, extra) {
   LOG.error(msg, extra);
   state.reportHtml = '<div class="err">' + CC.esc(msg) + '</div>';
-  state.view = 'report';
+  state.view = 'check';
+  state.checkTab = 'report';
 }
 
 export function notice(msg, extra) {
   if (extra) LOG.info(msg, extra);
   else LOG.info(msg);
   state.reportHtml = '<div class="notice">' + CC.esc(msg) + '</div>';
-  state.view = 'report';
+  state.view = 'check';
+  state.checkTab = 'report';
 }
 
 /* ---------- 记忆文件 ---------- */

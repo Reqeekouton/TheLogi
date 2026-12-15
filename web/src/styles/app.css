@@ -88,6 +88,11 @@ button.wide { flex: 1 1 100%; }
 .seg button { flex: 1 1 0; }
 .seg button.active { background: var(--primary-bg); color: var(--primary-fg); font-weight: 700; border-color: transparent; }
 
+/* ---------- 检查页内的「原文 / 结果」子 Tab ---------- */
+.subtabs { display: flex; gap: 8px; margin: 0 0 12px; }
+.subtabs button { flex: 1 1 0; min-height: 42px; padding: 10px 12px; font-size: 14px; }
+.subtabs button.active { background: var(--primary-bg); color: var(--primary-fg); font-weight: 700; border-color: transparent; }
+
 /* ---------- 报告 ---------- */
 .summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
 .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 6px; text-align: center; }

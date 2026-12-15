@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+#
+# Android Gradle Plugin 会调用 build-tools 里的 aapt2。
+# 在 arm64 手机上，Google 只提供 x86_64 版 aapt2，这里用 qemu 用户态执行它。
+# 在正常 x86_64 开发机上会直接执行，不需要 qemu。
+# （AGP 要求自定义 aapt2 路径必须以 aapt2 结尾，所以文件名是 aapt2 而不是 .sh）
+set -e
+
+SDK="${ANDROID_SDK_ROOT:-/root/Android/sdk}"
+AAPT2="$SDK/build-tools/36.0.0/aapt2"
+
+if [ ! -x "$AAPT2" ]; then
+  echo "找不到 aapt2：$AAPT2" >&2
+  exit 1
+fi
+
+if "$AAPT2" version >/dev/null 2>&1; then
+  exec "$AAPT2" "$@"
+fi
+
+if command -v qemu-x86_64-static >/dev/null 2>&1 && [ -d /opt/x86root ]; then
+  exec qemu-x86_64-static -L /opt/x86root "$AAPT2" "$@"
+fi
+
+echo "当前架构跑不了 aapt2，也没有可用的 qemu 环境" >&2
+exit 1

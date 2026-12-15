@@ -1,6 +1,7 @@
 {
   "name": "chaincheck",
-  "version": "1.0.1-alpha",
+  "version": "1.0.2-alpha",
+  "versionCode": 12,
   "private": true,
   "description": "长文设定一致性检测：AI 出中间语言，内核出判定",
   "main": "kernel/index.js",
@@ -15,20 +16,26 @@
     "build:web": "vite build --mode web --config web/vite.config.mjs",
     "build:single": "vite build --mode single --config web/vite.config.mjs",
     "build": "npm run build:web && npm run build:single",
+    "cap:sync": "npm run build:web && npx cap sync android",
     "build:legacy": "node build.js",
     "apk": "bash android/build.sh",
     "test:contract": "node test/contract.js"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22.12.0"
   },
   "devDependencies": {
+    "@capacitor/android": "^8.7.1",
+    "@capacitor/app-launcher": "^8.0.1",
+    "@capacitor/cli": "^8.7.1",
+    "@capacitor/core": "^8.7.1",
+    "@capacitor/share": "^8.0.3",
+    "@vitejs/plugin-vue": "^6.1.1",
+    "@vue/test-utils": "^2.6.0",
     "jsdom": "^31.2.0",
     "vite": "^8.4.3",
-    "@vitejs/plugin-vue": "^6.1.1",
     "vite-plugin-singlefile": "^2.3.4",
     "vitest": "^5.1.2",
-    "@vue/test-utils": "^2.6.0",
     "vue": "^3.5.47"
   }
 }

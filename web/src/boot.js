@@ -8,16 +8,37 @@ import { initTheme } from './lib/theme.js';
 import { loadCfg } from './lib/cfgStore.js';
 import { loadDoc, loadMemory, renderMemStats, restoreTexts } from './lib/session.js';
 import { checkUpdate } from './lib/update.js';
+import { getNativeInfo, takeCrash, isNative, migrateLegacyStorage } from './lib/native.js';
 
 const TAB_KEY = 'chaincheck.tab.v1';
-const TABS = ['check', 'report', 'settings', 'log'];
+const MIGRATED_KEY = 'chaincheck.migrated.v1';
+const TABS = ['check', 'settings', 'log'];
 
-export function boot() {
+function applyLegacyStorage(raw) {
+  if (!raw) return;
+  let obj;
+  try { obj = JSON.parse(raw); } catch (e) { return; }
+  if (!obj || typeof obj !== 'object') return;
+  Object.keys(obj).forEach(function (k) {
+    if (k.indexOf('chaincheck.') !== 0) return;
+    try {
+      if (localStorage.getItem(k) === null) localStorage.setItem(k, obj[k]);
+    } catch (e) { /* 忽略 */ }
+  });
+}
+
+function bootNow() {
   initTheme();
 
   try {
     const t = localStorage.getItem(TAB_KEY);
-    if (TABS.indexOf(t) !== -1) state.view = t;
+    if (t === 'report') {
+      /* 1.0.1 及以前「报告」是独立 Tab；升级后落到检查页里的结果子 Tab。 */
+      state.view = 'check';
+      state.checkTab = 'report';
+    } else if (TABS.indexOf(t) !== -1) {
+      state.view = t;
+    }
   } catch (e) { /* 忽略 */ }
 
   restoreTexts();
@@ -30,16 +51,17 @@ export function boot() {
     '契约 v' + CC.CONTRACT_VERSION + ' · 语料 ' + CASES.length + ' 篇 · 提示词 ' + PROMPT.length + ' 字符' +
     '\n页面 ' + String(location.href));
   LOG.info('浏览器 ' + navigator.userAgent);
-  if (window.ChainBridge) {
-    try { LOG.info('原生 ' + window.ChainBridge.info()); }
-    catch (e) { LOG.warn('原生桥不可用', e.message); }
-    try {
-      const crash = window.ChainBridge.takeCrash();
-      if (crash) LOG.error('上次运行原生崩溃', crash);
-    } catch (e) { /* 忽略 */ }
-  } else {
-    LOG.info('浏览器模式：无原生桥，日志用「导出日志文件」或「复制」');
-  }
+  getNativeInfo().then(function (info) {
+    if (info) {
+      state.nativeInfo = info;
+      LOG.info('原生 ' + info);
+    } else {
+      LOG.info('浏览器模式：无原生桥，日志用「导出日志文件」或「复制」');
+    }
+  }).catch(function () { /* 忽略 */ });
+  takeCrash().then(function (crash) {
+    if (crash) LOG.error('上次运行原生崩溃', crash);
+  }).catch(function () { /* 忽略 */ });
 
   const hasKey = loadCfg();
   if (bootAt && window.performance && performance.now) {
@@ -48,4 +70,19 @@ export function boot() {
   if (!hasKey) state.view = 'settings';
 
   checkUpdate({ auto: true });
+}
+
+export function boot() {
+  let migrated = true;
+  try { migrated = !!localStorage.getItem(MIGRATED_KEY); } catch (e) { migrated = true; }
+  if (!isNative() || migrated) {
+    bootNow();
+    return;
+  }
+  migrateLegacyStorage().then(function (data) {
+    applyLegacyStorage(data);
+    try { localStorage.setItem(MIGRATED_KEY, '1'); } catch (e) { /* 忽略 */ }
+  }).catch(function () { /* 忽略 */ }).then(function () {
+    bootNow();
+  });
 }

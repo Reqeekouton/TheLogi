@@ -46,7 +46,7 @@ node tools/publish-update.js           chaincheck-<版本>.apk             设�
 | `notes` | 否 | 设置页显示原文 |
 | `size` | 否 | 供人工核对；App 当前不显示 |
 | `sha256` | 否 | 供人工核对；App 当前不校验（真正兜底的是安卓签名校验） |
-| `minVersionCode` | 否 | 预留字段，1.0.1-alpha 不读取，先别依赖 |
+| `minVersionCode` | 否 | 预留字段，当前版本不读取，先别依赖 |
 | `publishedAt` | 否 | 发布日期，供人看 |
 
 客户端行为（`web/src/lib/update.js`）：
@@ -55,7 +55,7 @@ node tools/publish-update.js           chaincheck-<版本>.apk             设�
 - 启动时自动查，手动查不受限制；自动查成功后 24 小时内不重复。
 - 请求 5 秒超时，`cache: 'no-store'`；HTTP 失败、不是 JSON、没有有效 `versionCode` 都只记日志。
 - 发现新版本：第一页出横幅，设置页显示版本和说明；同版本点掉后不再弹（`dismissedCode` 记在 `chaincheck.update.v1`），更高版本会重新弹。
-- 下载：优先调 `ChainBridge.open()` 交给系统浏览器，备选 `window.open()`。
+- 下载：优先用 Capacitor AppLauncher 交给系统浏览器，备选 `window.open()`。
 
 ### 3. 托管（Cloudflare Pages，首选）
 
@@ -72,7 +72,7 @@ node tools/publish-update.js           chaincheck-<版本>.apk             设�
 
 ### 4. 地址写在哪
 
-- **现装的 1.0.1-alpha**：设置 → 关于与更新 → 更新地址，填 `…/latest.json`，保存。马上生效，不用重装。
+- **现装的 1.0.2-alpha**：设置 → 关于与更新 → 更新地址，填 `…/latest.json`，保存。马上生效，不用重装。
 - **以后发的新 APK**：把地址写进 `web/src/lib/update.js` 的 `DEFAULT_MANIFEST_URL`，重新构建；装上的人开箱就能自动查。设置里填的地址仍然优先。
 - 当前仓库里 `DEFAULT_MANIFEST_URL` 还是空字符串，等托管域名定下来再填。
 
@@ -85,15 +85,15 @@ node tools/publish-update.js           chaincheck-<版本>.apk             设�
 ### 第 1 步：生成清单
 
 ```bash
-bash android/build.sh --deploy        # 已有 release/chaincheck-1.0.1-alpha.apk 时可跳过
+bash android/build.sh --deploy        # 已有 release/chaincheck-1.0.2-alpha.apk 时可跳过
 node tools/publish-update.js \
   --base https://chaincheck-updates.pages.dev \
-  --notes-file docs/RELEASE-1.0.1-alpha.md
+  --notes-file docs/RELEASE-1.0.2-alpha.md
 ```
 
-产物在 `dist/update/`：`latest.json`（`versionCode` 从 `AndroidManifest.xml` 读，`size` / `sha256` 从 APK 算）+ APK。
+产物在 `dist/update/`：`latest.json`（`versionCode` 从 `package.json` 读，`size` / `sha256` 从 APK 算）+ APK。
 
-这一份的 `versionCode` 是 11，与现在的 1.0.1-alpha 相同，所以装上后查出来应该是「已是最新」——正常。
+这一份的 `versionCode` 是 12，与现在的 1.0.2-alpha 相同，所以装上后查出来应该是「已是最新」——正常。
 
 ### 第 2 步：建 Pages、上传、核对
 
@@ -116,7 +116,7 @@ node tools/publish-update.js \
 
 ### 以后每次发版
 
-1. 改 `android/AndroidManifest.xml`（`versionCode` 加 1、`versionName`）和 `package.json` 的 `version`。
+1. 改 `package.json` 的 `version` 和 `versionCode`（Gradle 和前端都从这里读）。
 2. `bash android/build.sh --deploy`
 3. `node tools/publish-update.js --base https://你的域名 --notes-file docs/RELEASE-<版本>.md`
 4. 把 `dist/update/` 里的 `latest.json` 和新 APK 上传到同一个 Pages 项目。

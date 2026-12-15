@@ -2,6 +2,8 @@
 node_modules/
 dist/
 android/build/
+.gradle/
+android/app/build/
 *.apk
 
 # 发布用的 APK 挂在 GitHub Releases 上，不进仓库
@@ -10,6 +12,12 @@ release/
 
 # 签名文件由 android/build.sh 自动生成
 android/debug.keystore
+android/keystore/
+android/keystore.properties
+
+# 旧手工壳归档
+legacy/android-manual/build/
+legacy/android-manual/debug.keystore
 
 # 运行期产物
 *.log

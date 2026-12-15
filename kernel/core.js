@@ -8,7 +8,7 @@
 
   const CC = (root.ChainKernel = root.ChainKernel || {});
 
-  CC.VERSION = '1.0.1-alpha';
+  CC.VERSION = '1.0.2-alpha';
   CC.IR_VERSION = 'chain-ir/0.1';
 
   CC.KIND_LABELS = {

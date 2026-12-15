@@ -3,6 +3,7 @@
  * 存 localStorage chaincheck.theme.v1；实际生效的主题写到 <html data-theme>。
  */
 import { state } from '../store.js';
+import { setNativeBackground } from './native.js';
 
 const KEY = 'chaincheck.theme.v1';
 const BG = { dark: '#121317', light: '#f7f3e9' };
@@ -29,9 +30,7 @@ function apply() {
   const resolved = resolve();
   state.resolvedTheme = resolved;
   document.documentElement.setAttribute('data-theme', resolved);
-  if (window.ChainBridge && window.ChainBridge.setBackground) {
-    try { window.ChainBridge.setBackground(BG[resolved]); } catch (e) { /* 忽略 */ }
-  }
+  setNativeBackground(BG[resolved]);
 }
 
 export function initTheme() {

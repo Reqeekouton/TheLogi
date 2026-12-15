@@ -7,6 +7,7 @@ import { LOG, log } from './lib/log.js';
 
 export const state = reactive({
   view: 'check',
+  checkTab: 'input',
   text: '',
   ir: '',
   cfg: { baseUrl: '', model: '', key: '', review: true },
@@ -16,6 +17,7 @@ export const state = reactive({
   memText: '',
   theme: 'auto',
   resolvedTheme: 'dark',
+  nativeInfo: '',
   logPath: '',
   update: {
     status: 'idle',

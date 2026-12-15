@@ -1,11 +1,12 @@
 /*
  * 导出与分享：日志文件、记忆文件、复制文本。
- * APK 里走 ChainBridge.saveFile；浏览器里 Blob 下载；都没有就复制。
+ * APK 里走原生 saveFile；浏览器里 Blob 下载；都没有就复制。
  */
 import { state, toast, LOG } from '../store.js';
 import { CC } from '../kernel.js';
 import { maskKey } from './config.js';
 import { readDoc, getMem } from './session.js';
+import { saveFile as saveNativeFile, shareText } from './native.js';
 
 function pad(n) {
   return n < 10 ? '0' + n : String(n);
@@ -23,11 +24,8 @@ export function logFileName() {
     pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds()) + '.log';
 }
 
-function bridgeSave(name, text) {
-  if (window.ChainBridge && window.ChainBridge.saveFile) {
-    try { return window.ChainBridge.saveFile(name, text) || ''; } catch (e) { return ''; }
-  }
-  return '';
+async function bridgeSave(name, text) {
+  try { return (await saveNativeFile(name, text)) || ''; } catch (e) { return ''; }
 }
 
 function downloadText(name, text, mime) {
@@ -70,12 +68,7 @@ export function logMeta() {
   lines.push('应用 chaincheck v' + CC.VERSION + ' · 契约 v' + CC.CONTRACT_VERSION);
   lines.push('页面 ' + String(location.href));
   lines.push('UA ' + navigator.userAgent);
-  if (window.ChainBridge && window.ChainBridge.info) {
-    try { lines.push('原生 ' + window.ChainBridge.info()); }
-    catch (e) { lines.push('原生 取不到：' + e.message); }
-  } else {
-    lines.push('原生 浏览器模式（无原生桥）');
-  }
+  if (state.nativeInfo) lines.push('原生 ' + state.nativeInfo);
   lines.push('接口 ' + (cfg.baseUrl || '（未填）') +
     ' · 模型 ' + (cfg.model || '（未填）') +
     ' · Key ' + maskKey(cfg.key || ''));
@@ -85,10 +78,10 @@ export function logMeta() {
   return lines;
 }
 
-export function exportLog() {
+export async function exportLog() {
   const text = LOG.text(logMeta());
   const name = logFileName();
-  const path = bridgeSave(name, text);
+  const path = await bridgeSave(name, text);
   if (path) {
     state.logPath = '已保存：' + path;
     LOG.info('日志已导出为文件', path + ' · ' + text.length + ' 字符 · ' + LOG.count() + ' 条');
@@ -103,20 +96,22 @@ export function exportLog() {
   copyText(text, '这台设备不能存文件，已复制，粘贴发我');
 }
 
-export function shareLog() {
+export async function shareLog() {
   const text = LOG.text(logMeta());
-  if (window.ChainBridge && window.ChainBridge.share) {
-    try { window.ChainBridge.share(text); return; }
-    catch (e) { LOG.warn('原生分享不可用', e.message); }
+  try {
+    await shareText(text);
+    return;
+  } catch (e) {
+    LOG.warn('原生分享不可用', (e && e.message) || String(e));
   }
   copyText(text, '日志已复制（这台设备没有分享通道）');
 }
 
-export function exportMemoryFile() {
+export async function exportMemoryFile() {
   const memObj = getMem();
   const text = JSON.stringify({ version: CC.MEMORY_VERSION, entries: memObj.entries }, null, 2);
   const name = memoryFileName();
-  const path = bridgeSave(name, text);
+  const path = await bridgeSave(name, text);
   if (path) {
     LOG.info('记忆已导出', path + ' · ' + memObj.entries.length + ' 条');
     toast('已保存：' + path);

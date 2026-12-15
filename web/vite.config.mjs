@@ -8,14 +8,12 @@ import { viteSingleFile } from 'vite-plugin-singlefile';
 const webDir = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(webDir, '..');
 
-function manifestVersion() {
+function appVersion() {
   try {
-    const xml = fs.readFileSync(path.join(rootDir, 'android', 'AndroidManifest.xml'), 'utf8');
-    const code = /android:versionCode="(\d+)"/.exec(xml);
-    const name = /android:versionName="([^"]+)"/.exec(xml);
+    const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
     return {
-      code: code ? Number(code[1]) : 0,
-      name: name ? name[1] : '0.0.0',
+      code: Number(pkg.versionCode) || 0,
+      name: String(pkg.version || '0.0.0'),
     };
   } catch (e) {
     return { code: 0, name: '0.0.0' };
@@ -24,7 +22,7 @@ function manifestVersion() {
 
 export default defineConfig(({ mode }) => {
   const single = mode === 'single';
-  const ver = manifestVersion();
+  const ver = appVersion();
   const outDir = single ? path.join(rootDir, 'dist') : path.join(rootDir, 'dist', 'web');
 
   const plugins = [vue()];

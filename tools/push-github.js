@@ -99,7 +99,8 @@ function parseArgs(argv) {
       method: 'POST',
       body: JSON.stringify({ content: buf.toString('base64'), encoding: 'base64' }),
     });
-    entries.push({ path: clean, mode: '100644', type: 'blob', sha: blob.sha });
+    const mode = (fs.statSync(abs).mode & 0o111) ? '100755' : '100644';
+    entries.push({ path: clean, mode, type: 'blob', sha: blob.sha });
     console.log('    ' + (byPath.has(clean) ? '更新' : '新增') + ' ' + clean + '（' + buf.length + ' 字节）');
   }
 

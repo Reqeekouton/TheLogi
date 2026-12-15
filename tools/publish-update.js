@@ -4,8 +4,8 @@
  *
  * 用法（在项目根目录下）：
  *   node tools/publish-update.js --base https://你的域名
- *   node tools/publish-update.js --base https://你的域名 --notes docs/RELEASE-1.0.1-alpha.md
- *   node tools/publish-update.js -v 1.0.1-alpha -a release/chaincheck-1.0.1-alpha.apk --base https://x.pages.dev
+ *   node tools/publish-update.js --base https://你的域名 --notes docs/RELEASE-1.0.2-alpha.md
+ *   node tools/publish-update.js -v 1.0.2-alpha -a release/chaincheck-1.0.2-alpha.apk --base https://x.pages.dev
  *
  * 产物：
  *   dist/update/latest.json
@@ -49,11 +49,10 @@ function pkgVersion() {
   }
 }
 
-function manifestVersionCode() {
+function appVersionCode() {
   try {
-    const xml = fs.readFileSync(path.join(ROOT, 'android', 'AndroidManifest.xml'), 'utf8');
-    const m = /android:versionCode="(\d+)"/.exec(xml);
-    return m ? Number(m[1]) : 0;
+    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+    return Number(pkg.versionCode) || 0;
   } catch (e) {
     return 0;
   }
@@ -81,7 +80,7 @@ function humanSize(n) {
   if (!apkPath) {
     const candidates = [
       'release/chaincheck-' + version + '.apk',
-      'android/build/chaincheck.apk',
+      'android/app/build/outputs/apk/release/app-release.apk',
     ];
     apkPath = candidates.map(function (p) { return path.join(ROOT, p); })
       .find(function (p) { return fs.existsSync(p); }) || '';
@@ -105,8 +104,8 @@ function humanSize(n) {
     if (fs.existsSync(maybe) && fs.statSync(maybe).isFile()) notes = fs.readFileSync(maybe, 'utf8').trim();
   }
 
-  const versionCode = manifestVersionCode();
-  if (!versionCode) throw new Error('读不到 AndroidManifest.xml 的 versionCode');
+  const versionCode = appVersionCode();
+  if (!versionCode) throw new Error('读不到 package.json 的 versionCode');
 
   const base = String(args.base).trim().replace(/\/+$/, '');
   const manifest = {
