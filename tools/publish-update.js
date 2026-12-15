@@ -1,17 +1,18 @@
 #!/usr/bin/env node
 /*
- * 生成更新清单：把 APK 和 latest.json 放进 dist/update/，供上传到 Cloudflare Pages / R2。
+ * 生成更新清单：把 APK 和 lastest.json 放进 dist/update/，供上传到 Cloudflare Pages / R2。
+ * （文件名故意是 lastest.json：Cloudflare 上定下的拼写，多了一个 s。）
  *
  * 用法（在项目根目录下）：
  *   node tools/publish-update.js --base https://你的域名
- *   node tools/publish-update.js --base https://你的域名 --notes docs/RELEASE-1.0.2-alpha.md
+ *   node tools/publish-update.js --base https://你的域名 --notes-file notes.md
  *   node tools/publish-update.js -v 1.0.2-alpha -a release/chaincheck-1.0.2-alpha.apk --base https://x.pages.dev
  *
  * 产物：
- *   dist/update/latest.json
+ *   dist/update/lastest.json
  *   dist/update/chaincheck-<版本>.apk
  *
- * 说明：这里只生成文件，不上传。上传到 Cloudflare 的步骤见 docs/UPDATES.md。
+ * 说明：这里只生成文件，不上传。
  */
 'use strict';
 
@@ -120,13 +121,13 @@ function humanSize(n) {
   };
 
   fs.mkdirSync(args.outDir, { recursive: true });
-  fs.writeFileSync(path.join(args.outDir, 'latest.json'), JSON.stringify(manifest, null, 2) + '\n');
+  fs.writeFileSync(path.join(args.outDir, 'lastest.json'), JSON.stringify(manifest, null, 2) + '\n');
   fs.copyFileSync(apkPath, path.join(args.outDir, apkName));
 
   console.log('版本  ' + version + '（versionCode ' + versionCode + '）');
   console.log('APK   ' + path.relative(ROOT, apkPath) + '（' + humanSize(buf.length) + '，sha256 ' + sha256.slice(0, 16) + '…）');
-  console.log('清单  ' + path.relative(ROOT, path.join(args.outDir, 'latest.json')));
-  console.log('输出  ' + path.relative(ROOT, args.outDir) + '/（latest.json + ' + apkName + '）');
+  console.log('清单  ' + path.relative(ROOT, path.join(args.outDir, 'lastest.json')));
+  console.log('输出  ' + path.relative(ROOT, args.outDir) + '/（lastest.json + ' + apkName + '）');
   console.log('');
   console.log('下一步：把 ' + path.relative(ROOT, args.outDir) + '/ 里这两个文件上传到 Cloudflare Pages/R2，');
   console.log('并确认清单地址与 App 设置里的「更新地址」一致（默认写死在 web/src/lib/update.js）。');
