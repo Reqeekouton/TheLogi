@@ -16,7 +16,7 @@ const DAY = 24 * 60 * 60 * 1000;
  * Cloudflare Pages / R2 建好、拿到域名后填这里（例如 https://chaincheck.pages.dev/latest.json）。
  * 留空时，设置里可以手动填地址；两处都没有就显示「未配置更新地址」。
  */
-export const DEFAULT_MANIFEST_URL = '';
+export const DEFAULT_MANIFEST_URL = 'https://thelogi-updates.pages.dev/lastest.json';
 
 function readStore() {
   try {
