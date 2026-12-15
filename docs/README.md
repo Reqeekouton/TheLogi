@@ -2,13 +2,20 @@
 
 > **项目：逻辑与你 / TheLogi**（见仓库根目录 `README.md`）  
 > **本目录是它的 Alpha 初始测试版本，代号「链检 ChainCheck」。** 正式名称与发行版另行确定。  
-> **代码与文档由 AI 编程助手实现**，需求方向、设计取舍与验收由人类决定。
+> **代码与文档由 AI 编程助手实现**，需求方向、设计取舍与验收由人类决定。  
+> **Alpha 测试包发布在 [Releases](https://github.com/Reqeekouton/TheLogi/releases) 页面，仓库内不存放安装包。**
 
 长文的前后逻辑与设定一致性检查器。现在是一个装在安卓上的 App。
 
 选一个文件 → AI 把正文抽成中间语言 → 内核在本地找矛盾 → 每处冲突回溯到原句和行号，给出改法建议。
 
 分工没变：**AI 只负责自然语言 → 中间语言（IR），内核只负责 IR → 判定**。内核里没有大模型，结果可复现、可测试、可审计。
+
+## 为什么仍然可以试用
+
+- 判定不经过 AI。AI 只能提出疑似问题，且最高只算 2 级；1 级硬矛盾只由本地内核规则给出。
+- AI 说「不是问题」不会删除冲突，只会降低可信度，最终由使用者拍板。
+- 每处冲突必须能在原文中定位到两处引文，定位不到的整条丢弃。
 
 ---
 
@@ -154,7 +161,7 @@ web/                新前端（Vue 3 + Vite）
   src/styles/       tokens.css（日夜两套配色）+ app.css
 packs/lint.js       扩展包示例（预留接口的验收样本）
 test/               契约 52 项 / 语料 13 篇 / z3 交叉验证 / 界面 Vitest 41 项
-docs/               中间语言对照、Beta 施工单、项目说明
+docs/               本文件：Alpha 版本的完整说明
 android/            Capacitor 8 + Gradle 的标准 Android 工程；build.sh 是便捷包装
 capacitor.config.json  Capacitor 配置（本地 https 源、CapacitorHttp）
 legacy/android-manual/ 旧手工 Android 壳归档（1.0.1 及以前）
@@ -251,11 +258,13 @@ APK 不进仓库，仓库里只有源码。
 - 只比较 `versionCode`；不大于本地的忽略（防降级）
 - 「去下载」用系统浏览器打开下载地址，App 不内置下载、不静默安装
 - 清单地址默认写死在代码里，设置里也可以改
-- 生成清单的小工具：`tools/publish-update.js`，步骤见 `docs/UPDATES.md`
+- 生成清单的小工具：`tools/publish-update.js`
 
-原生开发的可行性评估写在 `docs/NATIVE-EVAL.md`：**结论是不启动**，列为待办。
+原生开发的可行性评估结论：**暂不启动原生重写**，列为待办。
 
 ## 1.0.2-alpha：检查/报告合并、第一页重组、标准 H5/WebView
+
+**下载**：[Releases 页面](https://github.com/Reqeekouton/TheLogi/releases/tag/v1.0.2-alpha) 里的 `chaincheck-1.0.2-alpha.apk`，Android 7.0 以上直接安装。
 
 这一版把界面重新排列，并把 1.0.1-alpha 的临时打包方式换成了标准 H5 / WebView 方案。版本号仍在 1.x 的 Alpha 线内。
 
@@ -337,8 +346,7 @@ Alpha 之前只做机械匹配：两条属性对不上就报，报得准，但�
 
 ## 路线图
 
-> 内核与 IR 的具体施工顺序、每项验收、抄什么不抄什么，见 `docs/BETA-PLAN.md`。
-> 那里有一条硬门槛：**加了表达力之后，15 篇语料的误报数必须仍是 0。**
+> Beta 的硬门槛：**加了表达力之后，15 篇语料的误报数必须仍是 0。**
 
 **beta v1 · 分区实现**（每块独立可测）
 - 先修时间模型：叙事序位 ≠ 故事时间，时间类检查只在有绝对时间的节点之间跑
