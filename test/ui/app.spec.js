@@ -8,7 +8,7 @@ import { CASES, PROMPT } from '../../web/src/data.js';
 import { CC } from '../../web/src/kernel.js';
 import { loadMemory } from '../../web/src/lib/session.js';
 import {
-  currentVersionCode, checkUpdate, setManifestUrl,
+  currentVersionCode, checkUpdate, setManifestUrl, getManifestUrl,
 } from '../../web/src/lib/update.js';
 
 if (typeof globalThis.TextDecoder === 'undefined') globalThis.TextDecoder = TextDecoder;
@@ -619,10 +619,12 @@ describe('界面迁移到 Vue 后的功能', () => {
     expect(fetchMock.mock.calls.length).toBe(before + 1);
   });
 
-  it('更新检测：未配置地址不请求，网络失败只进日志', async () => {
-    const w = mountApp();
-    await flush(10);
-    expect(state.update.status).toBe('unconfigured');
+  it('更新检测：默认清单地址是 Cloudflare 上的 lastest.json', () => {
+    expect(getManifestUrl()).toBe('https://thelogi-updates.pages.dev/lastest.json');
+  });
+
+  it('更新检测：网络失败只进日志', async () => {
+    mountApp();
     setManifestUrl('https://example.test/latest.json');
     const fetchMock = vi.fn(() => Promise.reject(new Error('network down')));
     vi.stubGlobal('fetch', fetchMock);

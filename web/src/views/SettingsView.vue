@@ -145,11 +145,11 @@ function onSaveManifest() {
         </div>
       </div>
       <label>更新地址（可改）</label>
-      <input id="updateUrl" type="url" v-model="updUrl" placeholder="https://…/latest.json" autocomplete="off" spellcheck="false">
+      <input id="updateUrl" type="url" v-model="updUrl" placeholder="https://…/lastest.json" autocomplete="off" spellcheck="false">
       <div class="row">
         <button type="button" id="saveUpdateUrl" @click="onSaveManifest">保存更新地址</button>
       </div>
-      <p class="hint">默认用代码里的地址；这里填了就用你填的。清单是一份 latest.json，托管在 Cloudflare Pages / R2 上。</p>
+      <p class="hint">默认用代码里的地址；这里填了就用你填的。清单是一份 lastest.json（文件名多了一个 s，Cloudflare 上就是这么放的），托管在 Cloudflare Pages / R2 上。</p>
     </details>
   </section>
 </template>

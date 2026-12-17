@@ -69,7 +69,8 @@ function bootNow() {
   }
   if (!hasKey) state.view = 'settings';
 
-  checkUpdate({ auto: true });
+  /* 测试环境不自动发真实网络请求；手动 checkUpdate 的测试直接调用函数。 */
+  if (import.meta.env.MODE !== 'test') checkUpdate({ auto: true });
 }
 
 export function boot() {

@@ -160,7 +160,7 @@ web/                新前端（Vue 3 + Vite）
   src/lib/          config / ai / session / update / theme / files / exportFile / native
   src/styles/       tokens.css（日夜两套配色）+ app.css
 packs/lint.js       扩展包示例（预留接口的验收样本）
-test/               契约 52 项 / 语料 13 篇 / z3 交叉验证 / 界面 Vitest 41 项
+test/               契约 52 项 / 语料 13 篇 / z3 交叉验证 / 界面 Vitest 42 项
 docs/               本文件：Alpha 版本的完整说明
 android/            Capacitor 8 + Gradle 的标准 Android 工程；build.sh 是便捷包装
 capacitor.config.json  Capacitor 配置（本地 https 源、CapacitorHttp）
@@ -180,7 +180,7 @@ cli.js              命令行：node cli.js --eval test/corpus.json
 - [x] 每处冲突可回溯：引文 + 节点 id + 行号
 - [x] 标注语料 16/16 全中，0 误报，干净样本不误伤（13 篇）
 - [x] 内核契约 52 项通过（纯函数纪律、接口形状、扩展包守门、Result 契约、确定性）
-- [x] 界面（Vue）测试 41 项通过（含 AI 请求构造、401 报错、文件读入、拒收伪造引文、日志与崩溃回读、更新检测、页内子 Tab 与模块搬家）
+- [x] 界面（Vue）测试 42 项通过（含 AI 请求构造、401 报错、文件读入、拒收伪造引文、日志与崩溃回读、更新检测与默认地址、页内子 Tab 与模块搬家）
 - [x] 可编译、可签名、可安装的 APK
 
 ## 1.0.0-alpha：公开 Alpha 版
@@ -292,6 +292,14 @@ APK 不进仓库，仓库里只有源码。
 - `bash android/build.sh --deploy` 现在先构建多文件前端、再 `cap sync`、再 Gradle 出包
 - 构建需要 Node 22.12+、JDK 21 和 Android SDK 36；手机上仍用 qemu 跑 x86_64 aapt2
 - 界面测试 41 项（新增页内子 Tab、模块搬家、旧 Tab 升级迁移）；内核测试不变：契约 52、语料 16/0/0、z3 13/13
+
+## 1.0.3-alpha：默认更新地址编入 APK
+
+- 默认更新清单地址写入 App：`https://thelogi-updates.pages.dev/lastest.json`；设置里仍可覆盖
+- 更新清单文件名统一为 `lastest.json`（Cloudflare 上定下的拼写，多一个 s）；设置页提示与清单生成工具同步
+- 启动时的自动检查在测试环境中不发起真实网络请求
+- 版本号 `1.0.3-alpha`，versionCode 13；检查内核逻辑未改动
+- 界面测试 42 项；内核契约 52 项不变
 
 ## 0.5.0：从"硬匹配"到"人机一起判"
 

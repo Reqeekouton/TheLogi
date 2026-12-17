@@ -1,5 +1,6 @@
 /*
- * 更新检测：读一份 latest.json 清单，比较 versionCode。
+ * 更新检测：读一份 lastest.json 清单，比较 versionCode。
+ * （文件名多了一个 s，是 Cloudflare 那边将错就错定下的；别再改回 latest。）
  * 清单托管在 Cloudflare Pages / R2 的静态文件上，不走 GitHub Releases。
  * 只比较版本号、只显示提示、只跳系统浏览器下载；不内置下载、不静默安装。
  */
@@ -12,9 +13,8 @@ const URL_KEY = 'chaincheck.update.url';
 const DAY = 24 * 60 * 60 * 1000;
 
 /*
- * 默认清单地址。
- * Cloudflare Pages / R2 建好、拿到域名后填这里（例如 https://chaincheck.pages.dev/latest.json）。
- * 留空时，设置里可以手动填地址；两处都没有就显示「未配置更新地址」。
+ * 默认清单地址（Cloudflare Pages 项目 thelogi-updates，文件名是 lastest.json）。
+ * 设置里填了地址就用设置里的；两处都没有才显示「未配置更新地址」。
  */
 export const DEFAULT_MANIFEST_URL = 'https://thelogi-updates.pages.dev/lastest.json';
 
