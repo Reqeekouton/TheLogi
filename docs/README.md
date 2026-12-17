@@ -295,6 +295,8 @@ APK 不进仓库，仓库里只有源码。
 
 ## 1.0.3-alpha：默认更新地址编入 APK
 
+**下载**：[Releases 页面](https://github.com/Reqeekouton/TheLogi/releases/tag/v1.0.3-alpha) 里的 `chaincheck-1.0.3-alpha.apk`，Android 7.0 以上直接安装。
+
 - 默认更新清单地址写入 App：`https://thelogi-updates.pages.dev/lastest.json`；设置里仍可覆盖
 - 更新清单文件名统一为 `lastest.json`（Cloudflare 上定下的拼写，多一个 s）；设置页提示与清单生成工具同步
 - 启动时的自动检查在测试环境中不发起真实网络请求
