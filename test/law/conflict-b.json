@@ -1,0 +1,96 @@
+{
+  "id": "law-conflict-02",
+  "name": "术语多定义 + 期限冲突 + 义务与禁止冲突（带例外则不报；3 条期限）",
+  "text": "第一条 定义\n1.1 “服务”指本平台向用户提供的全部功能与内容。\n1.2 “账号”指用户用于登录使用本平台服务的凭证。\n1.3 “服务”指本平台运营的全部网站和维基。\n第二条 用户义务\n2.1 用户不得将账号转让或出借给他人。\n2.2 用户应当将账号转让或出借给他人。\n2.3 用户应当将其账号转让给本平台指定的受让人。\n但书：本平台另有规定的除外。\n2.4 用户不得将账号转让给第三方。\n第三条 期限\n3.1 用户终止本协议的，应提前三十日通知本平台。\n3.2 用户终止本协议的，应提前十日通知本平台。\n3.3 用户终止本协议的，应提前十五日通知本平台。",
+  "ir": {
+    "ir": "chain-law/0.1",
+    "doc": { "title": "示例平台服务条款（含已知问题 B）" },
+    "parties": [
+      { "id": "p1", "name": "本平台", "aliases": ["平台", "我方"], "role": "provider" },
+      { "id": "p2", "name": "用户", "aliases": ["您"], "role": "user" }
+    ],
+    "clauses": [
+      { "id": "a1", "level": 1, "number": "第一条", "title": "定义", "parent": null },
+      { "id": "a11", "level": 2, "number": "1.1", "parent": "a1" },
+      { "id": "a12", "level": 2, "number": "1.2", "parent": "a1" },
+      { "id": "a13", "level": 2, "number": "1.3", "parent": "a1" },
+      { "id": "a2", "level": 1, "number": "第二条", "title": "用户义务", "parent": null },
+      { "id": "a21", "level": 2, "number": "2.1", "parent": "a2" },
+      { "id": "a22", "level": 2, "number": "2.2", "parent": "a2" },
+      { "id": "a23", "level": 2, "number": "2.3", "parent": "a2" },
+      { "id": "a24", "level": 2, "number": "2.4", "parent": "a2" },
+      { "id": "a3", "level": 1, "number": "第三条", "title": "期限", "parent": null },
+      { "id": "a31", "level": 2, "number": "3.1", "parent": "a3" },
+      { "id": "a32", "level": 2, "number": "3.2", "parent": "a3" },
+      { "id": "a33", "level": 2, "number": "3.3", "parent": "a3" }
+    ],
+    "terms": [
+      { "id": "t1", "name": "服务" },
+      { "id": "t2", "name": "账号" },
+      { "id": "p1", "name": "本平台" },
+      { "id": "p2", "name": "用户" }
+    ],
+    "nodes": [
+      { "id": "n1", "kind": "definition", "quote": "“服务”指本平台向用户提供的全部功能与内容",
+        "term": "t1", "def": "本平台向用户提供的全部功能与内容", "clause": "a11", "article": "1.1",
+        "basis": "1.1 定义句" },
+      { "id": "n2", "kind": "definition", "quote": "“账号”指用户用于登录使用本平台服务的凭证",
+        "term": "t2", "def": "用户用于登录使用本平台服务的凭证", "clause": "a12", "article": "1.2",
+        "basis": "1.2 定义句" },
+      { "id": "n3", "kind": "definition", "quote": "“服务”指本平台运营的全部网站和维基",
+        "term": "t1", "def": "本平台运营的全部网站和维基", "clause": "a13", "article": "1.3",
+        "basis": "1.3 定义句" },
+      { "id": "n4", "kind": "norm", "quote": "用户不得将账号转让或出借给他人",
+        "subject": "p2", "modality": "prohibition", "action": "转让或出借账号",
+        "predicate": "禁止转让账号", "clause": "a21", "article": "2.1", "basis": "2.1 原文" },
+      { "id": "n5", "kind": "norm", "quote": "用户应当将账号转让或出借给他人",
+        "subject": "p2", "modality": "obligation", "action": "转让或出借账号",
+        "predicate": "应当转让账号", "clause": "a22", "article": "2.2", "basis": "2.2 原文" },
+      { "id": "n6", "kind": "norm", "quote": "用户应当将其账号转让给本平台指定的受让人",
+        "subject": "p2", "modality": "obligation", "action": "转让或出借账号",
+        "predicate": "应当转让账号", "clause": "a23", "article": "2.3",
+        "basis": "2.3 原文" },
+      { "id": "n7", "kind": "exception", "quote": "但书：本平台另有规定的除外",
+        "subject": "p1", "condition": "本平台另有规定", "scope": "账号转让或出借",
+        "clause": "a23", "article": "2.3", "basis": "2.3 但书" },
+      { "id": "n8", "kind": "deadline", "quote": "应提前三十日通知本平台",
+        "subject": "p2", "predicate": "通知期", "value": 30, "unit": "日",
+        "deadline": { "kind": "notice", "value": 30, "unit": "日", "start": "用户终止本协议",
+          "end": null, "noticePeriod": "提前三十日", "text": "提前三十日通知本平台" },
+        "scope": "用户终止本协议", "clause": "a31", "article": "3.1", "basis": "3.1 原文" },
+      { "id": "n9", "kind": "deadline", "quote": "应提前十日通知本平台",
+        "subject": "p2", "predicate": "通知期", "value": 10, "unit": "日",
+        "deadline": { "kind": "notice", "value": 10, "unit": "日", "start": "用户终止本协议",
+          "end": null, "noticePeriod": "提前十日", "text": "提前十日通知本平台" },
+        "scope": "用户终止本协议", "clause": "a31", "article": "3.1", "basis": "3.1 与 3.2 两种写法" },
+      { "id": "n11", "kind": "deadline", "quote": "应提前十五日通知本平台",
+        "subject": "p2", "predicate": "通知期", "value": 15, "unit": "日",
+        "deadline": { "kind": "notice", "value": 15, "unit": "日", "start": "用户终止本协议",
+          "end": null, "noticePeriod": "提前十五日", "text": "提前十五日通知本平台" },
+        "scope": "用户终止本协议", "clause": "a33", "article": "3.3", "basis": "3.3 原文" },
+      { "id": "n10", "kind": "norm", "quote": "用户不得将账号转让给第三方",
+        "subject": "p2", "modality": "prohibition", "action": "转让或出借账号",
+        "predicate": "禁止转让账号", "clause": "a24", "article": "2.4",
+        "basis": "2.4 原文——无边例外节点" }
+    ],
+    "edges": [
+      { "from": "n7", "to": "n6", "rel": "exception_of" }
+    ],
+    "rules": []
+  },
+  "expected": [
+    { "type": "law:term_multi_def", "nodes": ["n1", "n3"] },
+    { "type": "law:deadline_conflict", "nodes": ["n8", "n9"] },
+    { "type": "law:deadline_conflict", "nodes": ["n8", "n11"] },
+    { "type": "law:deadline_conflict", "nodes": ["n9", "n11"] },
+    { "type": "law:obligation_prohibition", "nodes": ["n4", "n5"] },
+    { "type": "law:obligation_prohibition", "nodes": ["n5", "n10"] },
+    { "type": "law:obligation_prohibition", "nodes": ["n6", "n10"] },
+    { "type": "term_drift", "nodes": ["n1", "n3"] }
+  ],
+  "mustNotReport": [
+    { "type": "law:obligation_prohibition", "nodes": ["n4", "n6"] },
+    { "type": "law:obligation_prohibition", "nodes": ["n5", "n6"] }
+  ],
+  "note": "term_drift 是内核核心 definitions 检查器的预期输出（n1,n3 定义不同）。law:deadline_conflict：同组 n8/n9/n11 三值 30/10/15 两两比较 → n8/n9、n8/n11、n9/n11 均报（不同 clause 不豁免）。law:obligation_prohibition：n4(prohibition)/n5(obligation) 报；n5(obligation)/n10(prohibition) 报；n6(obligation)/n10(prohibition) 报；n4(prohibition)/n10(prohibition) 同模态不报；n4/n6、n5/n6 因 n7 的 exception_of 边跳过（mustNotReport）。"
+}

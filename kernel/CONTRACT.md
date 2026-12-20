@@ -91,7 +91,8 @@ AI ──▶ 方言层 chain-ir/0.1（可换、可加）
 |---|---|---|
 | `CC.VERSION` | `string` | 内核版本 |
 | `CC.IR_VERSION` | `string` | 默认方言版本 |
-| `CC.CONTRACT_VERSION` | `number` | 本契约版本，当前 `3` |
+| `CC.CONTRACT_VERSION` | `number` | 本契约版本，当前 `4` |
+| `CC.PACK_MAX_SEVERITY` | `number` | 插件能给出的最高严重度，当前 `2`（1 级只归内核） |
 | `CC.SEVERITY` | `{HARD:1,MISSING:2,WEAK:3}` | 严重度 |
 | `CC.SEVERITY_LABEL` | `{1,2,3}→string` | 中文名 |
 | `CC.KIND_LABELS` | `{kind}→string` | 节点类型名 |
@@ -112,12 +113,18 @@ AI ──▶ 方言层 chain-ir/0.1（可换、可加）
   terms: Map<id,{id,name,exclusive[]}>,
   nodes: Node[], byId: Map<id,Node>,
   edges: [{from,to,rel}], rules: [{id,if[],then[]}],
-  warnings: [], dropped: [] }
+  warnings: [], dropped: [],
+  /* 1.0.4 起：方言 normalize 可以额外挂上的字段（核心不读，检查器读）。 */
+  dialect?: string,
+  node.ext?: object,                      // 方言字段（核心不读，扩展包检查器读）
+  parties?: [{id,name,aliases[],role}], clauses?: [{id,number,title,level,parent}] }
 ```
 
 `Node` 固定字段：`id kind quote span time subject predicate value unit
 ref def term target requires[] confidence`。
 **方言负责把它的字段映射到这些名字上。**
+方言特有字段挂在 `Node.ext`（普通对象，1.0.4 起 `chain-law/0.1` 使用），
+核心不读，扩展包检查器读。
 
 ### Result 契约
 
@@ -163,6 +170,30 @@ CC.normalize(raw);      // 按 raw.ir 分发，未知版本抛 IR_INVALID
 
 新增 IR 版本的唯一合法入口。内核其他文件不允许再读 `raw.ir`。
 
+已注册的方言（1.0.4 起）：`chain-ir/0.1`（`core.js`）与 `chain-law/0.1`（`kernel/law.js`，
+法律条款方言，规范见 `ir/law/SPEC.md`）。`chain-law/0.1` 的 normalize 把方言字段映射到
+内部模型：节点 `kind` 按映射表落到 `event` / `attr` / `definition` / `claim` / `neg`，
+方言字段（`modality/action/condition/exception/cites/deadline/scope/clause/article/basis`）
+挂在 `node.ext`；`index.parties` / `index.clauses` 原样保留；`index.dialect = 'chain-law/0.1'`。
+**悬挂引用保留给检查器**：`ref` / `cites` 指向不存在的条款时节点不丢弃，只记
+`ref_dangling` 警告，由扩展包检查器报 `law:ref_missing`。
+
+`deadline` 节点映射成内核 `attr`（为了沿用核心的节点结构），但期限不是「同一属性两个取值」：
+`kernel/law.js` 给它们的 `predicate` 加 `law:` 前缀（如 `law:通知期`），且
+`checkAttributes` 对带 `ext.deadline` 的 attr 节点不做属性归组——两者同为双保险，
+核心不会把两个期限报成 `value_drift`，期限冲突统一交给 `packs/law.js` 的
+`law:deadline_conflict`。
+
+`Result.ir` 与 JSON 导出里的 `ir` 字段都是这次实际用的方言（`index.dialect`，
+缺省回落到 `CC.IR_VERSION`）。
+`chain-law/0.1` 的规范化实现与映射细节只在 `ir/law/SPEC.md` 与 `kernel/law.js` 里写一次。
+
+**归组说明（1.0.4）**：`kernel/law.js` 只做字段映射，不改变 packs/law.js 的归组规则。
+`deadline` 节点的 `ref` 仍是原始 `predicate`（报告可读），归组键用加 `law:` 前缀的
+`predicate`；`norm` / `exception` / `condition` 的 `ref` 取 `action` 或 `predicate`。
+条款编号归一（`第 2.3 条` → `2.3`）在 `kernel/law.js` 与 `packs/law.js` 各有一份实现，
+`test/contract.js` 有一致性测试守着，两边不能各改各的。
+
 ### 2. 扩展包（外围）
 
 ```js
@@ -170,7 +201,7 @@ CC.use({
   id: 'law',                    // 必填，不得以 core: / core. 开头
   name: '合同条款检查',
   version: '0.1.0',
-  requires: 'chain-ir/0.1',     // 或字符串数组，须含当前 IR_VERSION
+  requires: 'chain-ir/0.1',     // 或字符串数组；须含当前 IR_VERSION 或任一已注册方言（如 chain-law/0.1）
   kinds:      { norm: '规范', act: '行为' },   // 不得覆盖内置 kind
   predicates: { party: '当事人' },
   checkers:   [{ id: 'clause', run: function (index, out) { out.push(conflict); } }],
@@ -201,10 +232,15 @@ CC.rendererIds();           // ['text','markdown','html','json', ...]
 | `type` 是非空字符串 | 丢弃 `conflict_invalid` |
 | `nodes` 非空且都在 `index.byId` 里 | 丢弃 `conflict_no_node` |
 | `severity` ∈ {1,2,3} | 丢弃 `conflict_severity` |
+| 插件 `severity` 不得超过 `CC.PACK_MAX_SEVERITY`（2） | 丢弃 `conflict_severity_cap` |
 | 插件不得使用核心类型名 | 丢弃 `conflict_reserved_type` |
 | 检查器抛异常 | 丢该检查器的全部输出 `plugin_threw` |
 
 **插件不能凭空产生一条无法回溯到原文的告警。** 这是能开放扩展的前提。
+
+插件严重度上限（1.0.4 / 契约 v4）：1 级硬矛盾只属于内核规则的判定。扩展包给出 1 级
+冲突时**整条丢弃**并记 `conflict_severity_cap`；2 级与 3 级照常保留。
+AI 复核（`adjudicate.js`）仍最高 2 级（`weak` 为 3 级），不受此条影响。
 
 每条冲突带 `source`：`core:<检查器id>` 或 `plugin:<包id>/<检查器id>`。
 报告必须能分开显示，用户必须能单独关掉某个扩展包。
@@ -229,8 +265,18 @@ CC.rendererIds();           // ['text','markdown','html','json', ...]
 | 新增扩展点、新内置渲染器 | 是（向后兼容的加） |
 | 改 Result 字段、改冻结函数签名 | 是，且属于破坏性变更 |
 | 新增 IR 版本 | 否（走 `registerDialect`） |
+| 收紧插件权限（如插件严重度上限） | 是 |
 
-扩展包 `requires` 不匹配当前 `IR_VERSION` 时，`CC.use` 直接抛 `PACK_INVALID`。
+扩展包 `requires` 不匹配当前内核支持的方言（`CC.IR_VERSION` + 已注册方言）时，
+`CC.use` 直接抛 `PACK_INVALID`。
+
+### 变更记录
+
+| 契约版本 | 版本 | 变化 |
+|---|---|---|
+| 4 | 1.0.4 | 插件 `severity` 上限 2（1 级被丢弃并记 `conflict_severity_cap`，新增冻结常量 `CC.PACK_MAX_SEVERITY`）；`CC.use` 的 `requires` 接受已注册方言（新增 `chain-law/0.1`，`kernel/law.js` 注册）；方言 normalize 可挂 `index.dialect`，`Result.ir` 取实际方言；`Node.ext` 正式保留方言字段；`chain-law/0.1` 悬挂引用保留给检查器（`ref_dangling` 警告）。 |
+| 3 | 1.0 | 时间分两轴（叙事序位 / 故事时间），`time_tie` 移除，新增 `time_cycle`。 |
+| 2 | 0.5 | 冲突多出 `keys` 与 `confidence` / `ai`（复核结论）。 |
 
 ---
 

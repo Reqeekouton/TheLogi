@@ -3,9 +3,14 @@
  * 与原 ui/app.js 的逻辑一致，只是不再直接摸 DOM。
  */
 import { state, LOG } from '../store.js';
-import { PROMPT } from '../data.js';
+import { PROMPT, LAW_PROMPT } from '../data.js';
 import { CC } from '../kernel.js';
 import { maskKey, keyProblem, httpHint } from './config.js';
+
+/* 模块 → 抽取提示词。叙事模式是默认（旧行为不变），法律模式用 ir/law/prompt.md。 */
+export function promptFor(mod) {
+  return mod === 'law' ? LAW_PROMPT : PROMPT;
+}
 
 /*
  * CapacitorHttp 把 fetch 交给原生网络栈后不会响应 AbortController，
@@ -35,7 +40,14 @@ export function parseIR(content) {
   return JSON.parse(s.slice(a, b + 1));
 }
 
-export function extractWithAI(text, cfg) {
+/*
+ * 第 3 个参数 opts（可选，向后兼容）：
+ *   { mod: 'law' }  走法律模式（chain-law/0.1，提示词用 ir/law/prompt.md）
+ *   省略 / 其他     按叙事模式（旧行为，两参数调用完全不变）
+ */
+export function extractWithAI(text, cfg, opts) {
+  const mod = (opts && opts.mod === 'law') ? 'law' : 'narrative';
+  const sysPrompt = promptFor(mod);
   const miss = [];
   if (!cfg.baseUrl) miss.push('接口地址');
   if (!cfg.model) miss.push('模型');
@@ -60,7 +72,7 @@ export function extractWithAI(text, cfg) {
     model: cfg.model,
     temperature: 0,
     messages: [
-      { role: 'system', content: PROMPT },
+      { role: 'system', content: sysPrompt },
       { role: 'user', content: text },
     ],
   };
@@ -70,9 +82,9 @@ export function extractWithAI(text, cfg) {
   LOG.info('AI 请求',
     'POST ' + cfg.baseUrl + '/chat/completions' +
     '\nmodel=' + cfg.model + ' · temperature=0' +
-    '\nKey ' + maskKey(cfg.key) +
-    '\n原文 ' + text.length + ' 字 · 提示词 ' + PROMPT.length + ' 字符 · 请求体 ' + payload.length + ' 字符');
-  LOG.info('本次请求的提示词（system）', PROMPT);
+    '\nKey ' + maskKey(cfg.key) + ' · 模式 ' + mod +
+    '\n原文 ' + text.length + ' 字 · 提示词 ' + sysPrompt.length + ' 字符 · 请求体 ' + payload.length + ' 字符');
+  LOG.info('本次请求的提示词（system）', sysPrompt);
   LOG.info('本次请求的原文（user）', text);
 
   return withTimeout(fetch(cfg.baseUrl + '/chat/completions', {

@@ -66,9 +66,39 @@ function conflictsWith(code) {
   };
 }
 
+/* 法律方言样本（chain-law/0.1）：一条 norm + 一条定义，引文都在 doc.text 里。 */
+function lawIR() {
+  return {
+    ir: 'chain-law/0.1',
+    doc: {
+      title: '契约法律样本',
+      text: '第一条 定义\n“服务”指本平台向用户提供的全部功能与内容。\n第二条 用户义务\n用户不得将服务用于任何非法用途。',
+    },
+    parties: [
+      { id: 'p1', name: '本平台', role: 'provider' },
+      /* p2（用户）故意不放进 terms：subject 直接填 parties 的 id 也要能通过 normalize。 */
+      { id: 'p2', name: '用户', role: 'user' },
+    ],
+    clauses: [
+      { id: 'a1', level: 1, number: '第一条', title: '定义', parent: null },
+      { id: 'a2', level: 1, number: '第二条', title: '用户义务', parent: null },
+    ],
+    terms: [{ id: 't1', name: '服务' }],
+    nodes: [
+      { id: 'n1', kind: 'definition', quote: '“服务”指本平台向用户提供的全部功能与内容',
+        term: 't1', def: '本平台向用户提供的全部功能与内容', clause: 'a1', article: '1.1' },
+      { id: 'n2', kind: 'norm', quote: '用户不得将服务用于任何非法用途',
+        subject: 'p2', modality: 'prohibition', action: '将服务用于非法用途',
+        predicate: '禁止非法用途', clause: 'a2', article: '2.1' },
+    ],
+    edges: [],
+    rules: [],
+  };
+}
+
 /* ---------------- 1. 纯函数纪律 ---------------- */
 
-const PURE_FILES = ['core.js', 'check.js', 'smt.js', 'api.js', 'memory.js', 'adjudicate.js', 'report.js'];
+const PURE_FILES = ['core.js', 'check.js', 'smt.js', 'api.js', 'memory.js', 'adjudicate.js', 'report.js', 'law.js'];
 
 const BANNED = [
   [/\bdocument\b/, 'DOM document'],
@@ -127,7 +157,7 @@ ok('冻结接口全部存在且类型正确', function () {
     assert.strictEqual(typeof CC[k], need[k], '冻结接口 ' + k + ' 类型不对');
   });
   assert.ok(CC.CORE_TYPES instanceof Set, 'CORE_TYPES 必须是 Set');
-  assert.strictEqual(CC.CONTRACT_VERSION, 3, 'CONTRACT_VERSION 应为 3');
+  assert.strictEqual(CC.CONTRACT_VERSION, 4, 'CONTRACT_VERSION 应为 4');
 });
 
 ok('严重度只有三档，且是 1/2/3', function () {
@@ -180,6 +210,174 @@ ok('CC.index 仍可用（alpha 兼容别名）', function () {
   const model = CC.index(demoIR());
   assert.strictEqual(model.nodes.length, 2);
   assert.strictEqual(model.hasText, true);
+});
+
+ok('chain-law/0.1 方言已注册，CC.normalize 能分发过去', function () {
+  assert.ok(CC.dialectIds().indexOf('chain-law/0.1') !== -1, 'chain-law/0.1 没注册');
+  const model = CC.normalize(lawIR());
+  assert.strictEqual(model.title, '契约法律样本');
+  assert.strictEqual(model.nodes.length, 2, 'law 节点不该被拒收');
+  assert.ok(model.terms instanceof Map, 'terms 必须是 Map');
+  assert.strictEqual(model.terms.get('t1').name, '服务');
+  assert.ok(model.terms.has('p2'), 'parties 的 id 应并入主体解析表（terms）');
+  assert.ok(model.byId instanceof Map, 'byId 必须是 Map');
+  assert.ok(Array.isArray(model.clauses) && model.clauses.length === 2, 'clauses 应保留在 index 上');
+  assert.ok(Array.isArray(model.parties) && model.parties.length === 2, 'parties 应保留在 index 上');
+  assert.strictEqual(model.dialect, 'chain-law/0.1', 'dialect 应标出');
+});
+
+ok('CC.run 能直接跑 chain-law/0.1（kind 映射到内核节点）', function () {
+  CC.resetPacks();
+  const r = CC.run(lawIR());
+  assert.strictEqual(r.ir, 'chain-law/0.1', 'Result.ir 应是实际方言');
+  assert.strictEqual(r.conflicts.length, 0, '干净法律样本不该有核心冲突：' +
+    JSON.stringify(r.conflicts.map(function (c) { return c.type; })));
+  assert.strictEqual(r.dropped.length, 0, '不该有被拒收的节点：' +
+    JSON.stringify(r.dropped.map(function (d) { return d.code; })));
+  const norm = r.index.byId.get('n2');
+  assert.strictEqual(norm.kind, 'event', 'norm 应映射成内核 event');
+  assert.strictEqual(norm.ref, '将服务用于非法用途', 'norm 的 ref 应取 action');
+  assert.strictEqual(norm.ext.modality, 'prohibition', 'modality 应保留在 ext');
+  assert.strictEqual(norm.ext.action, '将服务用于非法用途', 'action 应保留在 ext');
+  const def = r.index.byId.get('n1');
+  assert.strictEqual(def.def, '本平台向用户提供的全部功能与内容', 'definition 的 def 应保留');
+  assert.ok(r.warnings.every(function (w) { return String(w.code).indexOf('conflict_') !== 0; }),
+    '守门不该丢弃任何东西');
+});
+
+ok('chain-law/0.1 的悬挂引用保留给检查器，节点不丢', function () {
+  CC.resetPacks();
+  const ir = lawIR();
+  ir.nodes.push({
+    id: 'n3', kind: 'ref', quote: '用户不得将服务用于任何非法用途',
+    subject: 'p2', cites: { raw: '第 9.9 条', clause: null, target: null, status: 'missing' },
+    ref: '第 9.9 条', clause: 'a2',
+  });
+  const r = CC.run(ir);
+  assert.ok(r.index.byId.has('n3'), '悬挂引用节点不该被丢弃');
+  assert.strictEqual(r.index.byId.get('n3').ext.cites.status, 'missing', 'cites.status 应原样保留');
+  assert.ok(r.warnings.some(function (w) { return w.code === 'ref_dangling' && w.node === 'n3'; }),
+    '应留下 ref_dangling 警告');
+});
+
+ok('法律节点没有 ext 时，扩展包检查器不崩（不吞掉核心检查）', function () {
+  CC.resetPacks();
+  CC.use(require(path.join(ROOT, 'packs', 'law.js')));
+  const ir = demoIR();
+  ir.nodes.push({ id: 'n3', kind: 'event', quote: '甲今年三十岁', ref: '测试事件' });
+  ir.edges = [];
+  const r = CC.run(ir);
+  CC.resetPacks();
+  assert.ok(!r.warnings.some(function (w) { return w.code === 'plugin_threw'; }),
+    '检查器不该抛异常：' + JSON.stringify(r.warnings.filter(function (w) { return w.code === 'plugin_threw'; })));
+  assert.strictEqual(r.conflicts.filter(function (c) { return c.type === 'attr_conflict'; }).length, 1,
+    '核心 attr_conflict 不受影响');
+});
+
+ok('law 扩展包能挂上（requires 接受已注册方言），7 个检查器都在', function () {
+  CC.resetPacks();
+  const pack = require(path.join(ROOT, 'packs', 'law.js'));
+  assert.strictEqual(pack.requires, 'chain-law/0.1');
+  assert.strictEqual(pack.checkers.length, 7, '应有 7 个检查器');
+  CC.use(pack);
+  assert.ok(CC.packs().some(function (p) { return p.id === 'law'; }), 'law 包没挂上');
+  CC.resetPacks();
+});
+
+ok('两个 law deadline 节点不被核心 attr 检查误报 value_drift', function () {
+  CC.resetPacks();
+  const ir = lawIR();
+  ir.doc.text += '\n第三条 期限\n3.1 用户终止本协议的，应提前三十日通知本平台。\n3.2 用户终止本协议的，应提前十日通知本平台。';
+  ir.clauses.push({ id: 'a3', level: 1, number: '第三条', title: '期限', parent: null });
+  ir.clauses.push({ id: 'a31', level: 2, number: '3.1', parent: 'a3' });
+  ir.clauses.push({ id: 'a32', level: 2, number: '3.2', parent: 'a3' });
+  ir.nodes.push({ id: 'd1', kind: 'deadline', quote: '应提前三十日通知本平台',
+    subject: 'p2', predicate: '通知期', value: 30, unit: '日',
+    deadline: { kind: 'notice', value: 30, unit: '日', text: '提前三十日通知' },
+    clause: 'a31', article: '3.1' });
+  ir.nodes.push({ id: 'd2', kind: 'deadline', quote: '应提前十日通知本平台',
+    subject: 'p2', predicate: '通知期', value: 10, unit: '日',
+    deadline: { kind: 'notice', value: 10, unit: '日', text: '提前十日通知' },
+    clause: 'a32', article: '3.2' });
+
+  const r = CC.run(ir);
+  assert.strictEqual(r.dropped.length, 0, 'deadline 节点不该被拒收：' +
+    JSON.stringify(r.dropped.map(function (d) { return d.code; })));
+  const leak = r.conflicts.filter(function (c) {
+    return c.source.indexOf('core:') === 0 && ['value_drift', 'attr_conflict', 'unit_conflict'].indexOf(c.type) !== -1;
+  });
+  assert.strictEqual(leak.length, 0, '核心 attr 检查不该报 law 节点：' +
+    JSON.stringify(leak.map(function (c) { return c.type; })));
+  const d1 = r.index.byId.get('d1');
+  assert.strictEqual(d1.kind, 'attr');
+  assert.strictEqual(d1.ref, '通知期', 'ref 不带 law: 前缀（保持可读）');
+
+  /* 普通 attr 节点仍然正常比较（核心检查不能被伤到） */
+  const plain = demoIR();
+  assert.strictEqual(CC.run(plain).conflicts.filter(function (c) { return c.type === 'attr_conflict'; }).length, 1);
+});
+
+ok('toJSON 的 ir 字段跟着实际方言走（法律结果不再标成 chain-ir/0.1）', function () {
+  CC.resetPacks();
+  const law = JSON.parse(CC.render('json', CC.run(lawIR())));
+  assert.strictEqual(law.ir, 'chain-law/0.1', '法律结果 JSON 的 ir 应是 chain-law/0.1');
+  const plain = JSON.parse(CC.render('json', CC.run(demoIR())));
+  assert.strictEqual(plain.ir, CC.IR_VERSION, '旧方言仍应是默认方言');
+});
+
+ok('例外节点没连 exception_of 边时记警告（不丢弃、不改判定）', function () {
+  CC.resetPacks();
+  const ir = lawIR();
+  ir.doc.text += '\n第三条 例外\n本平台另有规定的除外。';
+  ir.clauses.push({ id: 'a3', level: 1, number: '第三条', title: '例外', parent: null });
+  ir.nodes.push({ id: 'e1', kind: 'exception', quote: '本平台另有规定的除外',
+    subject: 'p1', condition: '本平台另有规定', clause: 'a3' });
+  const r = CC.run(ir);
+  assert.ok(r.index.byId.has('e1'), '例外节点不该被丢弃');
+  assert.ok(r.warnings.some(function (w) { return w.code === 'law_exception_unlinked' && w.node === 'e1'; }),
+    '应留下 law_exception_unlinked 警告');
+  assert.ok(r.index.byId.get('e1').ext.exception === true, 'ext.exception 应保留');
+
+  /* 连上边之后不该再提示 */
+  const linked = lawIR();
+  linked.doc.text += '\n第三条 例外\n本平台另有规定的除外。';
+  linked.nodes.push({ id: 'e1', kind: 'exception', quote: '本平台另有规定的除外',
+    subject: 'p1', condition: '本平台另有规定' });
+  linked.edges = [{ from: 'e1', to: 'n2', rel: 'exception_of' }];
+  const r2 = CC.run(linked);
+  assert.ok(!r2.warnings.some(function (w) { return w.code === 'law_exception_unlinked' && w.node === 'e1'; }),
+    '有边时不该再提示');
+});
+
+ok('kernel/law.js 与 packs/law.js 的 normNumber 行为一致', function () {
+  const packSrc = fs.readFileSync(path.join(ROOT, 'packs', 'law.js'), 'utf8');
+  const at = packSrc.indexOf('function normNumber(');
+  assert.ok(at !== -1, 'packs/law.js 里找不到 normNumber');
+  let i = packSrc.indexOf('{', at);
+  let depth = 0;
+  let end = -1;
+  for (let j = i; j < packSrc.length; j += 1) {
+    if (packSrc[j] === '{') depth += 1;
+    if (packSrc[j] === '}') { depth -= 1; if (!depth) { end = j + 1; break; } }
+  }
+  assert.ok(end !== -1, 'normNumber 括号不配对');
+  const p = new Function('raw', packSrc.slice(at, end) + '; return normNumber(raw);');
+  /* 内核侧直接调 kernel/law.js 导出的同一个实现，避免再解析源码。 */
+  const k = CC.lawNormNumber || (function () {
+    const src = fs.readFileSync(path.join(KERNEL_DIR, 'law.js'), 'utf8');
+    const a = src.indexOf('function normNumber(');
+    assert.ok(a !== -1, 'kernel/law.js 里找不到 normNumber');
+    let b = src.indexOf('{', a);
+    let d = 0;
+    for (let j = b; j < src.length; j += 1) {
+      if (src[j] === '{') d += 1;
+      if (src[j] === '}') { d -= 1; if (!d) return new Function('raw', src.slice(a, j + 1) + '; return normNumber(raw);'); }
+    }
+    throw new Error('normNumber 括号不配对');
+  })();
+  ['第 2.3 条', '2.3', '(2.3)', '第2.3条', ' 第一条 ', null, undefined, ''].forEach(function (s) {
+    assert.strictEqual(k(s), p(s), 'normNumber 对 ' + JSON.stringify(s) + ' 不一致');
+  });
 });
 
 /* ---------------- 4. 扩展包 ---------------- */
@@ -415,6 +613,76 @@ ok('packs/lint.js 示例包能直接挂上（预留接口验收）', function ()
   CC.resetPacks();
 });
 
+ok('packs/law.js 在 chain-law/0.1 上跑出 law: 命名空间冲突（2 级）', function () {
+  CC.resetPacks();
+  CC.use(require(path.join(ROOT, 'packs', 'law.js')));
+  const ir = lawIR();
+  ir.nodes.push({
+    id: 'n3', kind: 'ref', quote: '用户不得将服务用于任何非法用途',
+    subject: 'p2', cites: { raw: '第 9.9 条', clause: null, target: null, status: 'missing' },
+    ref: '第 9.9 条', clause: 'a2',
+  });
+  const r = CC.run(ir);
+  CC.resetPacks();
+  const hits = r.conflicts.filter(function (c) { return c.type === 'law:ref_missing'; });
+  assert.strictEqual(hits.length, 1, '应报出一条 law:ref_missing');
+  assert.strictEqual(hits[0].source, 'plugin:law/crossref', 'source 应是 plugin:law/crossref');
+  assert.strictEqual(hits[0].severity, 2, '法律冲突应为 2 级');
+  assert.ok(hits[0].evidence.length === 1 && hits[0].evidence[0].quote, '法律冲突缺证据');
+  assert.ok(!r.warnings.some(function (w) { return String(w.code).indexOf('conflict_') === 0; }),
+    '不该有守门丢弃');
+});
+
+ok('law deadline 节点上不出现核心 attr/value 类型', function () {
+  CC.resetPacks();
+  CC.use(require(path.join(ROOT, 'packs', 'law.js')));
+  const ir = lawIR();
+  ir.nodes.push({
+    id: 'd1', kind: 'deadline', quote: '用户不得将服务用于任何非法用途',
+    subject: 'p2', predicate: '通知期', value: 30, unit: '日',
+    deadline: { kind: 'notice', value: 30, unit: '日', text: '提前三十日通知' }, clause: 'a2', article: '2.1',
+  });
+  const r = CC.run(ir);
+  CC.resetPacks();
+  const core = r.conflicts.filter(function (c) {
+    return c.source.indexOf('core:') === 0 &&
+      ['value_drift', 'attr_conflict', 'unit_conflict'].indexOf(c.type) !== -1;
+  });
+  assert.strictEqual(core.length, 0, 'law 节点上不该出现核心类型：' +
+    JSON.stringify(core.map(function (c) { return c.type; })));
+});
+
+ok('插件不能发 1 级冲突：被丢弃并留 conflict_severity_cap 警告', function () {
+  const r = packAtLeast({
+    id: 'overreach',
+    checkers: [{
+      id: 'hard',
+      run: function (index, out) {
+        out.push({ type: 'overreach:hard', severity: 1, nodes: ['n1'], title: '假硬矛盾' });
+      },
+    }],
+  });
+  assert.strictEqual(r.conflicts.filter(function (c) { return c.type === 'overreach:hard'; }).length, 0,
+    '插件居然发出了 1 级冲突');
+  assert.ok(conflictsWith('conflict_severity_cap')(r), '没有留下 severity_cap 警告');
+  assert.strictEqual(CC.PACK_MAX_SEVERITY, 2, '插件严重度上限应为 2');
+});
+
+ok('插件 2/3 级仍允许', function () {
+  const r = packAtLeast({
+    id: 'ok2',
+    checkers: [{
+      id: 'two',
+      run: function (index, out) {
+        out.push({ type: 'ok2:two', severity: 2, nodes: ['n1'], title: 't' });
+        out.push({ type: 'ok2:three', severity: 3, nodes: ['n1'], title: 't' });
+      },
+    }],
+  });
+  assert.strictEqual(r.conflicts.filter(function (c) { return c.type === 'ok2:two'; }).length, 1);
+  assert.strictEqual(r.conflicts.filter(function (c) { return c.type === 'ok2:three'; }).length, 1);
+});
+
 /* ---------------- 8. 语料回归 ---------------- */
 
 ok('10 篇语料：判定全部合格，没有守门丢弃', function () {
@@ -433,6 +701,19 @@ ok('10 篇语料：判定全部合格，没有守门丢弃', function () {
         item.id + ' 出现了守门丢弃：' + w.code + ' ' + w.message);
     });
   });
+});
+
+ok('旧 chain-ir/0.1 语料挂上 law 包后零回归（顺带报 law 包能跨方言共存）', function () {
+  CC.resetPacks();
+  const cases = JSON.parse(fs.readFileSync(path.join(__dirname, 'corpus.json'), 'utf8'));
+  const r0 = CC.evaluate(cases);
+  CC.use(require(path.join(ROOT, 'packs', 'law.js')));
+  const r1 = CC.evaluate(cases);
+  CC.resetPacks();
+  assert.strictEqual(r1.precision, r0.precision, '精确率变化了');
+  assert.strictEqual(r1.recall, r0.recall, '召回率变化了');
+  assert.strictEqual(r1.fp, r0.fp, '误报数变化了');
+  assert.strictEqual(r1.fn, r0.fn, '漏报数变化了');
 });
 
 

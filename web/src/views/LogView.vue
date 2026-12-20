@@ -37,7 +37,7 @@ function onClear() {
         <button type="button" id="logClear" @click="onClear">清空</button>
       </div>
       <p class="hint" id="logPath">
-        {{ state.logPath || '出问题就点「导出日志文件」，文件会存到手机的「下载」目录，然后把那个文件发我。日志里不含 API Key。' }}
+        {{ state.logPath || '出问题就点「导出日志文件」，文件会存到手机的「下载」目录，然后把那个文件发我。日志里不含 API Key，但可能含原文片段（提示词/原文/IR 与判定摘要），分享前注意。' }}
       </p>
     </details>
   </section>

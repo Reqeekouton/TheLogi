@@ -1,7 +1,7 @@
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { state, toast, LOG } from '../store.js';
-import { CASES, PROMPT } from '../data.js';
+import { CASES, PROMPT, LAW_PROMPT } from '../data.js';
 import { extractWithAI, failAi } from '../lib/ai.js';
 import { readFileAsText, isBinary } from '../lib/files.js';
 import {
@@ -10,6 +10,7 @@ import {
 } from '../lib/session.js';
 import { exportMemoryFile, copyText } from '../lib/exportFile.js';
 import { openUpdateUrl, dismissUpdateBanner } from '../lib/update.js';
+import { LAW_SEND_NOTICE } from '../lib/lawText.js';
 import ReportView from './ReportView.vue';
 
 const fileInput = ref(null);
@@ -24,7 +25,28 @@ const DOC_TYPES = [
   { value: '论辩', label: '论辩 / 说明' },
   { value: '设定', label: '设定集' },
   { value: '其他', label: '其他' },
+  /* 1.0.4：法律条款（模块开启后才会走法律模式，见 lawMode 计算）。 */
+  { value: '法律条款', label: '法律条款' },
 ];
+
+/* 法律模式入口（1.0.4）：默认折叠在「文档归属与记忆」面板里的一个 checkbox。
+ * 只有「设置 → 模块 → 法律条款」开着时，入口才显示；关闭时隐藏。 */
+const lawMode = ref(false);
+
+const lawModuleOn = computed(function () {
+  return !!state.modules.law;
+});
+
+/* 只有模块开启、并且「文档类型=法律条款」或勾选了 lawMode 时，才走法律模式。 */
+const lawActive = computed(function () {
+  if (!lawModuleOn.value) return false;
+  return state.doc.typeKey === '法律条款' || lawMode.value;
+});
+
+/* 模块关闭时把勾选清掉，避免关闭模块后又误留一个看不见的勾。 */
+watch(function () { return state.modules.law; }, function (on) {
+  if (!on) lawMode.value = false;
+});
 
 const len = computed(function () {
   return state.text.length;
@@ -34,6 +56,9 @@ const hint = computed(function () {
   const n = len.value;
   if (n > 6000) return { warn: true, text: '这篇 ' + n + ' 字，可能超出模型上下文，建议分章送检。' };
   if (n > 0 && n < 30) return { warn: true, text: '只有 ' + n + ' 字，几句话里多半没有能判定的东西，抽出来可能是空的。' };
+  if (lawActive.value) {
+    return { warn: false, text: '法律模式：用法律版提示词抽取条款结构（引用、定义、期限、义务与禁止），只在本地判断形式一致性，不判断法律效力。' };
+  }
   return { warn: false, text: '会把这篇文章和抽取提示词一起发给你配置的模型，拿回中间语言后在本地判定。超过 6000 字建议分章。' };
 });
 
@@ -93,9 +118,11 @@ async function onAI() {
   state.reportHtml = '<div class="working">正在请模型抽取中间语言，通常需要 10–40 秒</div>';
   setCheckTab('report');
   try {
-    const ir = await extractWithAI(text, state.cfg);
+    const mod = lawActive.value ? 'law' : 'narrative';
+    if (mod === 'law') LOG.info('法律模式：按 chain-law/0.1 抽取', '提示词 ' + LAW_PROMPT.length + ' 字符');
+    const ir = await extractWithAI(text, state.cfg, { mod: mod });
     state.ir = JSON.stringify(ir, null, 2);
-    const res = runWith(ir, 'AI 抽取');
+    const res = runWith(ir, mod === 'law' ? 'AI 抽取（法律模式）' : 'AI 抽取');
     saveTexts();
     if (res.stats.nodes === 0) toast('抽取完成，但没抽到内容');
     else if (state.cfg.review && res.conflicts.length) toast('内核结果已出，AI 正在复核');
@@ -167,6 +194,10 @@ function onSample() {
 }
 
 function onCopyPrompt() {
+  if (lawActive.value) {
+    copyText(LAW_PROMPT, '法律版提示词已复制');
+    return;
+  }
   copyText(PROMPT, '提示词已复制');
 }
 
@@ -225,6 +256,16 @@ function dismiss() {
           <option v-for="t in DOC_TYPES" :key="t.value" :value="t.value">{{ t.label }}</option>
         </select>
 
+        <details v-if="lawModuleOn" class="panel law-entry" id="lawModePanel">
+          <summary>法律条款模式<span class="hint" style="display:inline">（默认收起）</span></summary>
+          <label class="switch" id="lawModeWrap">
+            <input id="lawMode" type="checkbox" v-model="lawMode">
+            <span>按法律条款模式检查<span class="hint" style="display:inline">（用法律版提示词抽取条款结构；只检查条款之间的形式一致性，不判断法律效力、不提供法律意见）</span></span>
+          </label>
+          <p class="hint">也可以把上面「文档类型」选成「法律条款」，效果一样。模块关闭时这里不会出现。</p>
+        </details>
+        <p v-if="lawActive" class="hint law-send-notice" id="lawSendNotice">{{ LAW_SEND_NOTICE }}</p>
+
         <label>故事起点日期<span class="hint" style="display:inline">（可选，YYYY-MM-DD；填了才能用故事时间里的 start / end）</span></label>
         <input id="baseDate" type="text" v-model="state.doc.baseDate" placeholder="2026-01-01" autocomplete="off" spellcheck="false" @change="onDoc">
 
@@ -235,7 +276,7 @@ function dismiss() {
           <button type="button" id="memClear" @click="onMemClear">清空记忆</button>
         </div>
         <input id="memFile" ref="memFileInput" type="file" hidden @change="onMemFile">
-        <p class="hint">标注会同时记到「这篇」「这部作品」「这类文档」三处，所以下一章遇到同类问题会直接用上。导出后可以换手机继续。</p>
+        <p class="hint">标注会同时记到「这篇」「这部作品」「这类文档」三处，所以下一章遇到同类问题会直接用上。导出后可以换手机继续。记忆文件可能含原文片段，分享前注意。</p>
       </details>
 
       <div class="panel">
@@ -270,7 +311,7 @@ function dismiss() {
 
       <details class="panel" open>
         <summary>中间语言 IR（可手动粘贴 / 微调）</summary>
-        <textarea id="ir" v-model="state.ir" placeholder="AI 生成的 chain-ir/0.1 JSON 会出现在这里，也可以自己贴" @input="saveTexts"></textarea>
+        <textarea id="ir" v-model="state.ir" :placeholder="lawActive ? 'AI 生成的 chain-law/0.1 JSON 会出现在这里，也可以自己贴' : 'AI 生成的 chain-ir/0.1 JSON 会出现在这里，也可以自己贴'" @input="saveTexts"></textarea>
         <div class="row">
           <button type="button" id="run" @click="onManual">只用内核检查</button>
         </div>

@@ -4,9 +4,11 @@ import { nextTick } from 'vue';
 import { TextDecoder, TextEncoder } from 'node:util';
 import App from '../../web/src/App.vue';
 import { state, LOG, log } from '../../web/src/store.js';
-import { CASES, PROMPT } from '../../web/src/data.js';
+import { CASES, PROMPT, LAW_PROMPT } from '../../web/src/data.js';
 import { CC } from '../../web/src/kernel.js';
-import { loadMemory } from '../../web/src/lib/session.js';
+import { loadMemory, runWith, ensureLawReady } from '../../web/src/lib/session.js';
+import { readModules } from '../../web/src/lib/modules.js';
+import { LAW_DISCLAIMER, LAW_LOW_CONFIDENCE, LAW_WHY_TITLE, LAW_HARD_RULE_TEXT, LAW_CLOSE_HINT } from '../../web/src/lib/lawText.js';
 import {
   currentVersionCode, checkUpdate, setManifestUrl, getManifestUrl,
 } from '../../web/src/lib/update.js';
@@ -85,6 +87,8 @@ beforeEach(() => {
   state.doc.workKey = '';
   state.doc.typeKey = '';
   state.doc.baseDate = '';
+  state.modules.law = false;
+  state.lastMod = 'narrative';
   state.theme = 'auto';
   state.resolvedTheme = 'dark';
   state.nativeInfo = '';
@@ -633,5 +637,359 @@ describe('界面迁移到 Vue 后的功能', () => {
     expect(state.update.status).toBe('error');
     expect(state.update.message).toContain('检查更新失败');
     expect(LOG.items().filter((r) => r.level === 'error').length).toBe(0);
+  });
+});
+
+/* ---------- 1.0.4 法律条款模块（界面线） ----------
+ * law 方言由 web/src/kernel.js 的 import '../../kernel/law.js' 注册，
+ * law 扩展包由 web/src/kernel.js 的 import '../../packs/law.js' 挂上（见该文件注释）。
+ * 二者在模块导入时各只发生一次（每个测试文件/worker 一次），
+ * 所以这里不调用 CC.resetPacks()，也避免与它相互影响。
+ */
+
+function lawConflictIR() {
+  /* 最小法律 IR：引用不存在的条款 → law:ref_missing（2 级）。 */
+  return {
+    ir: 'chain-law/0.1',
+    doc: { title: '法律样本' },
+    parties: [{ id: 'p1', name: '本平台', role: 'provider' }, { id: 'p2', name: '用户', role: 'user' }],
+    clauses: [
+      { id: 'a1', level: 1, number: '第一条', title: '引用', parent: null },
+    ],
+    terms: [{ id: 't1', name: '服务' }],
+    nodes: [
+      { id: 'n1', kind: 'definition', quote: '本协议所称“服务”，指本平台向用户提供的全部功能与内容',
+        term: 't1', def: '本平台向用户提供的全部功能与内容', clause: 'a1', article: '1.1', basis: '1.1 定义句' },
+      { id: 'n2', kind: 'ref', quote: '用户违反第 2.3 条规定的',
+        subject: 'p2', cites: { raw: '第 2.3 条', clause: null, target: null, status: 'missing' },
+        ref: '第 2.3 条', clause: 'a1', article: '1.1', basis: '1.1 引文——本文没有第 2.3 条' },
+    ],
+    edges: [],
+    rules: [],
+  };
+}
+
+const LAW_TEXT = '第一条 引用\n1.1 本协议所称“服务”，指本平台向用户提供的全部功能与内容。\n1.2 用户违反第 2.3 条规定的，本平台有权暂停服务。';
+
+/* 法律 IR + 两条「在对方之前」的边成环 → 内核内置规则给出 1 级硬矛盾（before_cycle）。 */
+const LAW_HARD_TEXT = '第一条 先后\n1.1 用户不得将服务用于任何非法用途。\n1.2 用户有权随时终止使用服务。';
+
+function lawHardIR() {
+  return {
+    ir: 'chain-law/0.1',
+    doc: { title: '法律硬矛盾样本' },
+    parties: [{ id: 'p1', name: '本平台', role: 'provider' }, { id: 'p2', name: '用户', role: 'user' }],
+    clauses: [{ id: 'a1', level: 1, number: '第一条', title: '先后', parent: null }],
+    terms: [{ id: 't1', name: '服务' }],
+    nodes: [
+      { id: 'n1', kind: 'norm', quote: '用户不得将服务用于任何非法用途',
+        subject: 'p2', modality: 'prohibition', action: '将服务用于非法用途',
+        predicate: '禁止非法用途', clause: 'a1', article: '1.1', basis: '1.1 原文' },
+      { id: 'n2', kind: 'norm', quote: '用户有权随时终止使用服务',
+        subject: 'p2', modality: 'right', action: '终止使用服务',
+        predicate: '终止服务', clause: 'a1', article: '1.2', basis: '1.2 原文' },
+    ],
+    edges: [
+      { from: 'n1', to: 'n2', rel: 'before' },
+      { from: 'n2', to: 'n1', rel: 'before' },
+    ],
+    rules: [],
+  };
+}
+
+describe('1.0.4 法律条款模块（界面）', () => {
+  it('设置页有默认折叠的「模块」面板，法律条款开关默认关闭并持久化', async () => {
+    const w = mountApp();
+    await flush(10);
+    const panel = w.find('.view-settings #modulesPanel');
+    expect(panel.exists()).toBe(true);
+    /* 面板默认折叠（没有 open 属性）。 */
+    expect(panel.attributes('open')).toBeUndefined();
+    /* 面板位置：在「AI 设置」之后、「查看抽取提示词」之前。 */
+    const panels = Array.from(w.element.querySelectorAll('.view-settings > details'));
+    const summaries = panels.map((p) => (p.querySelector('summary') ? p.querySelector('summary').textContent : ''));
+    const aiAt = summaries.findIndex((s) => s.indexOf('AI 设置') !== -1);
+    const modAt = summaries.findIndex((s) => s.indexOf('模块') !== -1);
+    const promptAt = summaries.findIndex((s) => s.indexOf('查看抽取提示词') !== -1);
+    expect(aiAt).toBeGreaterThan(-1);
+    expect(modAt).toBeGreaterThan(aiAt);
+    expect(promptAt).toBeGreaterThan(modAt);
+    /* 开关 id 与默认关闭。 */
+    const sw = w.find('.view-settings #modulelaw');
+    expect(sw.exists()).toBe(true);
+    expect(sw.element.checked).toBe(false);
+    expect(state.modules.law).toBe(false);
+    expect(readModules().law).toBe(false);
+    /* 说明：只查形式一致性、不判断效力、不提供法律意见。 */
+    const hint = w.find('.view-settings #moduleHint_law').text();
+    expect(hint).toContain('形式一致性');
+    expect(hint).toContain('不判断法律效力');
+    expect(hint).toContain('法律意见');
+  });
+
+  it('模块开关持久化到 chaincheck.modules.v1，重启后恢复', async () => {
+    const w = mountApp();
+    await flush(10);
+    await w.find('.view-settings #modulelaw').setValue(true);
+    expect(state.modules.law).toBe(true);
+    const saved = JSON.parse(localStorage.getItem('chaincheck.modules.v1'));
+    expect(saved.law).toBe(true);
+    /* 不改 chaincheck.ai 的结构。 */
+    expect(localStorage.getItem('chaincheck.ai')).toBeNull();
+    /* 模拟重启：重置内存状态再 boot 回来。 */
+    state.modules.law = false;
+    localStorage.setItem('chaincheck.modules.v1', JSON.stringify({ law: true }));
+    mountApp();
+    await flush(10);
+    expect(state.modules.law).toBe(true);
+  });
+
+  it('文档类型下拉有「法律条款」一项', async () => {
+    const w = mountApp();
+    const opts = w.find('#docType').findAll('option').map((o) => o.element.value);
+    expect(opts).toContain('法律条款');
+    const labels = w.find('#docType').findAll('option').map((o) => o.text());
+    expect(labels).toContain('法律条款');
+  });
+
+  it('法律入口随模块开关显示/隐藏：模块关闭时不出现，开启后默认折叠', async () => {
+    const w = mountApp();
+    await flush(10);
+    expect(state.modules.law).toBe(false);
+    expect(w.find('#lawModePanel').exists()).toBe(false);
+    expect(w.find('#lawMode').exists()).toBe(false);
+    expect(w.find('#lawSendNotice').exists()).toBe(false);
+
+    await w.find('.view-settings #modulelaw').setValue(true);
+    await nextTick();
+    expect(w.find('#lawModePanel').exists()).toBe(true);
+    expect(w.find('#lawModePanel').attributes('open')).toBeUndefined();
+    expect(w.find('#lawMode').exists()).toBe(true);
+    expect(w.find('#lawMode').element.checked).toBe(false);
+    /* 启用法律模式后，检查页出现「原文会发给所配置 AI 服务商」的常驻提示。 */
+    await w.find('#lawMode').setValue(true);
+    await nextTick();
+    const notice = w.find('#lawSendNotice');
+    expect(notice.exists()).toBe(true);
+    expect(notice.text()).toContain('发送给你在设置里配置的 AI 服务商');
+  });
+
+  it('模块开启 + 勾选法律模式时，AI 抽取用法律版提示词', async () => {
+    const w = mountApp();
+    await flush(10);
+    await w.find('.view-settings #modulelaw').setValue(true);
+    await nextTick();
+    await w.find('#lawMode').setValue(true);
+    setCfg('https://api.deepseek.com', 'deepseek-flash', 'sk-test-not-a-real-key-0000', false);
+    let captured = null;
+    vi.stubGlobal('fetch', vi.fn((url, opts) => {
+      captured = { url, opts };
+      return fakeResponse({ choices: [{ message: { content: JSON.stringify(lawConflictIR()) } }] });
+    }));
+    await w.find('#text').setValue(LAW_TEXT);
+    await w.find('#ai').trigger('click');
+    await flush(80);
+    expect(captured).toBeTruthy();
+    const body = JSON.parse(captured.opts.body);
+    expect(body.messages[0].role).toBe('system');
+    expect(body.messages[0].content).toBe(LAW_PROMPT);
+    expect(body.messages[0].content).not.toBe(PROMPT);
+    expect(body.messages[1].content).toBe(LAW_TEXT);
+  });
+
+  it('「文档类型=法律条款」也走法律模式（模块开启时）', async () => {
+    const w = mountApp();
+    await flush(10);
+    await w.find('.view-settings #modulelaw').setValue(true);
+    await nextTick();
+    await w.find('#docType').setValue('法律条款');
+    await nextTick();
+    setCfg('https://api.deepseek.com', 'deepseek-flash', 'sk-test-not-a-real-key-0000', false);
+    let captured = null;
+    vi.stubGlobal('fetch', vi.fn((url, opts) => {
+      captured = { url, opts };
+      return fakeResponse({ choices: [{ message: { content: JSON.stringify(lawConflictIR()) } }] });
+    }));
+    await w.find('#text').setValue(LAW_TEXT);
+    await w.find('#ai').trigger('click');
+    await flush(80);
+    const body = JSON.parse(captured.opts.body);
+    expect(body.messages[0].content).toBe(LAW_PROMPT);
+  });
+
+  it('普通叙事路径不变：模块关闭时仍用叙事提示词，即使文档类型选了法律条款', async () => {
+    const w = mountApp();
+    await flush(10);
+    await w.find('#docType').setValue('法律条款');
+    await nextTick();
+    setCfg('https://api.deepseek.com', 'deepseek-flash', 'sk-test-not-a-real-key-0000', false);
+    let captured = null;
+    vi.stubGlobal('fetch', vi.fn((url, opts) => {
+      captured = { url, opts };
+      return fakeResponse({ choices: [{ message: { content: JSON.stringify(CASES[0].ir) } }] });
+    }));
+    await w.find('#text').setValue(CASES[0].text);
+    await w.find('#ai').trigger('click');
+    await flush(80);
+    const body = JSON.parse(captured.opts.body);
+    expect(body.messages[0].content).toBe(PROMPT);
+  });
+
+  it('法律模式结果：固定免责声明 + 「法律条款」来源徽章，普通结果没有免责声明', async () => {
+    const w = mountApp();
+    await flush(10);
+    await w.find('.view-settings #modulelaw').setValue(true);
+    await nextTick();
+    await w.find('#docType').setValue('法律条款');
+    await nextTick();
+    await w.find('#text').setValue(LAW_TEXT);
+    await w.find('#ir').setValue(JSON.stringify(lawConflictIR()));
+    await w.find('#run').trigger('click');
+    await flush(20);
+    const out = w.find('#out');
+    expect(out.text()).toContain(LAW_DISCLAIMER);
+    /* 冲突卡片有「法律条款」来源徽章。 */
+    expect(out.findAll('.card .src').some((s) => s.text().includes('法律条款'))).toBe(true);
+    /* 普通叙事结果不含免责声明。 */
+    state.modules.law = false;
+    await runCase(w, CASES[0]);
+    expect(w.find('#out').text()).not.toContain(LAW_DISCLAIMER);
+    expect(w.find('#out').text()).not.toContain('法律条款');
+  });
+
+  it('低可信度（2 级）法律卡片下面有可展开的「为什么可信度低 · 检查器的依据」', async () => {
+    const w = mountApp();
+    await flush(10);
+    await w.find('#text').setValue(LAW_TEXT);
+    await w.find('#ir').setValue(JSON.stringify(lawConflictIR()));
+    await w.find('#run').trigger('click');
+    await flush(20);
+    const out = w.find('#out');
+    const cards = out.findAll('.card');
+    expect(cards.length).toBeGreaterThan(0);
+    const why = out.find('.card .law-why');
+    expect(why.exists()).toBe(true);
+    expect(why.element.tagName.toLowerCase()).toBe('details');
+    /* 默认收起。 */
+    expect(why.attributes('open')).toBeUndefined();
+    expect(why.find('summary').text()).toBe(LAW_WHY_TITLE);
+    const body = why.text();
+    expect(body).toContain(LAW_LOW_CONFIDENCE);
+    expect(body).toContain('plugin:law/crossref');
+    expect(body).toContain('引用的条款编号在本文的条款编号里找不到');
+    expect(body).toContain('原文依据');
+    expect(body).toContain('关闭方式');
+    /* 7 个 law:* type 的固定说明都在映射表里。 */
+    const { LAW_CHECKER_TEXT } = await import('../../web/src/lib/lawText.js');
+    expect(Object.keys(LAW_CHECKER_TEXT).length).toBe(7);
+  });
+
+  it('法律方言与扩展包在界面内核里已就位（跑 CC.run 前会校验）', () => {
+    expect(CC.dialectIds()).toContain('chain-law/0.1');
+    /* law 包只挂一次（重复挂 CC.use 会抛 PACK_INVALID）。 */
+    expect(CC.packs().filter((p) => p.id === 'law').length).toBe(1);
+    expect(ensureLawReady()).toBe(true);
+    /* 法律 IR 直接走 runWith 能跑出 2 级 law:* 冲突。 */
+    state.text = LAW_TEXT;
+    state.cfg.review = false;
+    const res = runWith(lawConflictIR(), '测试');
+    const hit = res.conflicts.filter((c) => c.type === 'law:ref_missing');
+    expect(hit.length).toBe(1);
+    expect(hit[0].severity).toBe(2);
+    expect(hit[0].source).toBe('plugin:law/crossref');
+    expect(res.ir).toBe('chain-law/0.1');
+  });
+
+  it('底部仍是三个 Tab，检查页仍是「原文 / 结果」两个子 Tab（法律模式不新开 Tab）', async () => {
+    const w = mountApp();
+    await flush(10);
+    expect(w.findAll('.tabbar button').length).toBe(3);
+    expect(w.findAll('.subtabs button').length).toBe(2);
+    /* 法律模式开启后也一样：不新开 Tab、不新增子 Tab。 */
+    await w.find('.view-settings #modulelaw').setValue(true);
+    await nextTick();
+    expect(w.findAll('.tabbar button').length).toBe(3);
+    expect(w.findAll('.subtabs button').length).toBe(2);
+  });
+
+  it('模块关闭时，法律模式入口隐藏，AI 也不会走法律提示词', async () => {
+    const w = mountApp();
+    await flush(10);
+    await w.find('.view-settings #modulelaw').setValue(false);
+    await nextTick();
+    expect(w.find('#lawModePanel').exists()).toBe(false);
+    setCfg('https://api.deepseek.com', 'deepseek-flash', 'sk-test-not-a-real-key-0000', false);
+    let captured = null;
+    vi.stubGlobal('fetch', vi.fn((url, opts) => {
+      captured = { url, opts };
+      return fakeResponse({ choices: [{ message: { content: JSON.stringify(CASES[0].ir) } }] });
+    }));
+    await w.find('#text').setValue(CASES[0].text);
+    await w.find('#ai').trigger('click');
+    await flush(80);
+    expect(JSON.parse(captured.opts.body).messages[0].content).toBe(PROMPT);
+  });
+
+  it('法律模式下 1 级硬矛盾（内核内置规则）也有可展开说明，口径是「硬矛盾」，不套用低可信度口径', async () => {
+    const w = mountApp();
+    await flush(10);
+    await w.find('#docType').setValue('法律条款');
+    await nextTick();
+    await w.find('#text').setValue(LAW_HARD_TEXT);
+    await w.find('#ir').setValue(JSON.stringify(lawHardIR()));
+    await w.find('#run').trigger('click');
+    await flush(20);
+    const out = w.find('#out');
+    /* 硬矛盾卡片（1 级）在 #out 里，且带可展开的通用说明。 */
+    const hard = out.findAll('.card.sev1');
+    expect(hard.length).toBe(1);
+    expect(hard[0].text()).toContain('硬矛盾');
+    const why = hard[0].find('.law-why');
+    expect(why.exists()).toBe(true);
+    expect(why.attributes('open')).toBeUndefined();
+    const body = why.text();
+    expect(body).toContain(LAW_HARD_RULE_TEXT);
+    expect(body).not.toContain(LAW_LOW_CONFIDENCE);
+    expect(body).toContain('原文依据');
+    expect(body).toContain('关闭方式');
+    /* 报告仍带固定免责声明。 */
+    expect(out.text()).toContain(LAW_DISCLAIMER);
+  });
+
+  it('关闭方式只写设置页开关（文案与实际入口一致，报告里没有关闭按钮）', async () => {
+    const w = mountApp();
+    await flush(10);
+    await w.find('#text').setValue(LAW_TEXT);
+    await w.find('#ir').setValue(JSON.stringify(lawConflictIR()));
+    await w.find('#run').trigger('click');
+    await flush(20);
+    /* 稳定文案：只提设置页开关，不承诺报告里有按钮。 */
+    expect(LAW_CLOSE_HINT).toContain('设置页');
+    expect(LAW_CLOSE_HINT).toContain('模块');
+    expect(LAW_CLOSE_HINT).not.toContain('报告');
+    /* 报告里不能出现「关掉本模块」「关闭法律模块」之类的报告内关闭入口。 */
+    const outText = w.find('#out').text();
+    expect(outText).not.toContain('关掉本模块');
+    const btns = w.find('#out').findAll('button');
+    expect(btns.some((b) => b.text().includes('关闭法律模块') || b.text().includes('关掉本模块'))).toBe(false);
+  });
+
+  it('日志导出说明补上「可能含原文片段，分享前注意」，不再只说不含 Key', async () => {
+    const w = mountApp();
+    await flush(10);
+    const logHint = w.find('.view-log #logPath').text();
+    expect(logHint).toContain('原文片段');
+    expect(logHint).toContain('分享前注意');
+    /* 导出的日志头部也带同样的提醒（通过 ChainBridge.saveFile 拿到完整文本）。 */
+    let saved = null;
+    window.ChainBridge = {
+      info: () => 'stub', share: () => {}, takeCrash: () => '',
+      saveFile: (name, text) => { saved = { name, text }; return '下载/' + name; },
+    };
+    await w.find('.view-log #logFile').trigger('click');
+    await flush(10);
+    expect(saved).toBeTruthy();
+    expect(saved.text).toContain('原文片段');
+    expect(saved.text).toContain('分享前注意');
   });
 });

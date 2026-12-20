@@ -7,6 +7,9 @@ import { CC } from '../kernel.js';
 import { CASES } from '../data.js';
 import { keyProblem } from './config.js';
 import { reviewWithAI } from './ai.js';
+import { injectLawWhy, injectLawBadge, lawDisclaimerHTML } from './lawText.js';
+
+export const LAW_DIALECT = 'chain-law/0.1';
 
 const MEM_KEY = 'chaincheck.memory.v1';
 const DOC_KEY = 'chaincheck.doc.v1';
@@ -138,15 +141,50 @@ export function emptyPanel(ir, res) {
     '）</summary><pre class="help">' + CC.esc(raw.slice(0, 8000)) + '</pre></details>';
 }
 
+/*
+ * 法律模式（1.0.4）：内核的 law 方言与扩展包是否就位。
+ * 方言由 web/src/kernel.js 的 import 注册；包由 packs/law.js 的副作用挂上。
+ * 极少数没挂上时，这里再兜底试一次（globalThis.ChainLawPack 由 packs/law.js 导出）。
+ */
+export function ensureLawReady() {
+  let ok = true;
+  const dialects = (typeof CC.dialectIds === 'function') ? CC.dialectIds() : [];
+  if (dialects.indexOf(LAW_DIALECT) === -1) ok = false;
+  const hasPack = (typeof CC.packs === 'function') &&
+    CC.packs().some(function (p) { return p && p.id === 'law'; });
+  if (!hasPack && globalThis.ChainLawPack && typeof CC.use === 'function') {
+    try { CC.use(globalThis.ChainLawPack); } catch (e) { /* 重复 id 等：下面再查一次 */ }
+  }
+  const packNow = (typeof CC.packs === 'function') &&
+    CC.packs().some(function (p) { return p && p.id === 'law'; });
+  if (!packNow) ok = false;
+  return ok;
+}
+
+/* 这次结果是不是法律模式：看 IR 里写的方言（确定性，不依赖上次状态）。 */
+export function isLawResult(ir) {
+  return !!(ir && String(ir.ir || '') === LAW_DIALECT);
+}
+
 export function renderResult() {
   if (!lastKernel) return;
   const ctx = memoryCtx(lastKernel);
   const view = CC.memory.apply(lastKernel, mem, ctx);
+  const law = isLawResult(lastIR) || lastKernel.ir === LAW_DIALECT;
   if (view.stats.nodes === 0) {
-    state.reportHtml = emptyPanel(lastIR || {}, view) + droppedBlock(view);
+    state.reportHtml = (law ? lawDisclaimerHTML() : '') + emptyPanel(lastIR || {}, view) + droppedBlock(view);
     return;
   }
-  state.reportHtml = CC.toHTML(view) + droppedBlock(view);
+  let html = CC.toHTML(view);
+  if (law) {
+    /* 法律模块卡片：加「法律条款」来源徽章；每张卡片（1/2/3 级）下面补可展开的
+     * 「为什么可信度低 · 检查器的依据」（2/3 级用 SPEC 固定说明；1 级硬矛盾用通用说明）；
+     * 报告顶部固定免责声明。 */
+    html = injectLawBadge(html, view.conflicts);
+    html = injectLawWhy(html, view.conflicts, true);
+    html = lawDisclaimerHTML() + html;
+  }
+  state.reportHtml = html + droppedBlock(view);
 }
 
 function reviewEnabled() {
@@ -181,6 +219,13 @@ function summarizeResult(res) {
 
 export function runWith(ir, source) {
   const src = source || '手动 IR';
+  /* 法律模式：IR 写的是 chain-law/0.1 时，跑 CC.run 前确认方言与包已就位。 */
+  const law = isLawResult(ir);
+  if (law && !ensureLawReady()) {
+    const e = new Error('法律条款模块还没装载好（缺少 chain-law/0.1 方言或 law 扩展包），请重新打开应用再试。');
+    e.code = 'LAW_NOT_READY';
+    throw e;
+  }
   const text = (state.text || '').trim();
   if (text) ir.doc = Object.assign({}, ir.doc || {}, { text: text });
   const base = (state.doc.baseDate || '').trim();
@@ -188,9 +233,10 @@ export function runWith(ir, source) {
   const res = CC.run(ir);
   lastIR = ir;
   lastKernel = res;
+  state.lastMod = isLawResult(ir) ? 'law' : 'narrative';
   LOG.info('内核判定（来源：' + src + '）',
     res.conflicts.length + ' 处冲突 · ' + res.stats.nodes + ' 个节点 · 拒收 ' + res.dropped.length +
-    '\n原文 ' + text.length + ' 字 · IR ' + JSON.stringify(ir).length + ' 字符' +
+    '\n方言 ' + (res.ir || CC.IR_VERSION) + ' · 原文 ' + text.length + ' 字 · IR ' + JSON.stringify(ir).length + ' 字符' +
     '\n记忆范围 ' + JSON.stringify(memoryCtx(res)) + '\n' + summarizeResult(res));
   renderResult();
   state.view = 'check';
@@ -331,6 +377,7 @@ export function clearAll() {
   state.text = '';
   state.ir = '';
   state.reportHtml = '';
+  state.lastMod = 'narrative';
   saveTexts();
 }
 

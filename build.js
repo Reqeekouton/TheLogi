@@ -16,10 +16,18 @@ const ROOT = __dirname;
 const DIST = path.join(ROOT, 'dist');
 const WEB = path.join(DIST, 'app');
 
-/* 内核的拼接顺序很重要：api 要先于 report（渲染器注册依赖它）。 */
-const KERNEL = ['core.js', 'check.js', 'smt.js', 'api.js', 'memory.js', 'adjudicate.js', 'report.js']
+/* 内核的拼接顺序很重要：api 要先于 report（渲染器注册依赖它）。
+ * law.js 注册 chain-law/0.1 方言；packs/law.js 是法律检查器扩展包（1.0.4），
+ * 浏览器端不经过 module.exports，它会自己 CC.use(PACK)（见 ir/law/SPEC.md）。 */
+const KERNEL = ['core.js', 'check.js', 'smt.js', 'api.js', 'memory.js', 'adjudicate.js', 'report.js', 'law.js']
   .map(function (f) { return '/* ---- kernel/' + f + ' ---- */\n' + fs.readFileSync(path.join(ROOT, 'kernel', f), 'utf8'); })
   .join('\n');
+
+const LAW_PACK = (function () {
+  var p = path.join(ROOT, 'packs', 'law.js');
+  if (!fs.existsSync(p)) return '';
+  return '\n/* ---- packs/law.js ---- */\n' + fs.readFileSync(p, 'utf8');
+})();
 
 const read = function (p) { return fs.readFileSync(path.join(ROOT, p), 'utf8'); };
 
@@ -35,7 +43,7 @@ const data = '/* 语料与抽取提示词：构建时注入 */\nvar CASES = ' + 
 const PARTS = {
   '<link rel="stylesheet" href="app.css">': ['style', css],
   '<script src="polyfill.js"></script>': ['script', poly],
-  '<script src="kernel.js"></script>': ['script', KERNEL],
+  '<script src="kernel.js"></script>': ['script', KERNEL + LAW_PACK],
   '<script src="data.js"></script>': ['script', data],
   '<script src="app.js"></script>': ['script', appjs],
 };
@@ -58,7 +66,7 @@ const files = {
   'app.html': tpl,
   'app.css': css,
   'polyfill.js': poly,
-  'kernel.js': KERNEL,
+  'kernel.js': KERNEL + LAW_PACK,
   'data.js': data,
   'app.js': appjs,
 };

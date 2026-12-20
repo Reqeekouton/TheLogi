@@ -12,8 +12,15 @@
 
   /* 接口形状的版本号。与 CC.VERSION 无关：改契约才动它。
    * v2：冲突多出 keys（语义键，给记忆用）与 confidence / ai（复核结论）。
-   * v3：时间分两轴（叙事序位 / 故事时间），time_tie 移除，新增 time_cycle。 */
-  CC.CONTRACT_VERSION = 3;
+   * v3：时间分两轴（叙事序位 / 故事时间），time_tie 移除，新增 time_cycle。
+   * v4（1.0.4）：插件 severity 上限为 2（1 级硬矛盾只归内核）；扩展包 requires
+   *     接受「已注册方言」（chain-law/0.1 等），不再只认 CC.IR_VERSION。 */
+  CC.CONTRACT_VERSION = 4;
+
+  /* 插件（扩展包检查器）能给出的最高严重度。1 级硬矛盾只属于内核规则的判定。
+   * 这是 1.0.4 的收紧：以前插件可以发 1 级，现在插件发 1 级会被丢弃并留
+   * conflict_severity_cap 警告。AI 复核（adjudicate.js）仍最高 2 级（/3 弱）。 */
+  CC.PACK_MAX_SEVERITY = 2;
 
   /* 地基：任何方言、任何扩展包都改变不了这四条。 */
   CC.INVARIANTS = ['quote_located', 'severity_three', 'deterministic', 'traceable'];
@@ -34,6 +41,9 @@
     'registerRenderer', 'render', 'rendererIds',
     'adjudicate',
   ];
+
+  /* 1.0.4 新冻结的常量：插件严重度上限。 */
+  CC.FROZEN_API.push('PACK_MAX_SEVERITY');
 
   /* 预留命名空间（对象而不是函数）。 */
   CC.RESERVED_NAMESPACES = ['memory'];
@@ -68,6 +78,18 @@
     warnings.push(w);
   }
 
+  /* 内核支持的方言：默认方言 CC.IR_VERSION + 已注册的方言（chain-law/0.1 等）。
+   * 扩展包的 requires 要对这个集合取交集，而不是只认 CC.IR_VERSION。 */
+  function dialectSupport() {
+    const ids = [CC.IR_VERSION];
+    if (typeof CC.dialectIds === 'function') {
+      CC.dialectIds().forEach(function (id) {
+        if (ids.indexOf(id) === -1) ids.push(id);
+      });
+    }
+    return ids;
+  }
+
   /* ---------------- 扩展包 ---------------- */
 
   const packs = [];
@@ -82,9 +104,11 @@
     }
     if (pack.requires) {
       const need = Array.isArray(pack.requires) ? pack.requires : [pack.requires];
-      if (need.indexOf(CC.IR_VERSION) === -1) {
+      const supported = dialectSupport();
+      const ok = need.some(function (id) { return supported.indexOf(id) !== -1; });
+      if (!ok) {
         throw contractError('扩展包 ' + pack.id + ' 要求 ' + need.join(' / ') +
-          '，当前内核是 ' + CC.IR_VERSION);
+          '，当前内核支持 ' + supported.join(' / '));
       }
     }
     if (pack.kinds !== undefined) {
@@ -171,6 +195,12 @@
         '冲突严重度必须是 1/2/3，实际是 ' + c.severity + '，已丢弃', { source: source });
       return null;
     }
+    /* 插件严重度上限（契约 v4）：1 级硬矛盾只能由内核规则给出。 */
+    if (isPlugin && c.severity < CC.PACK_MAX_SEVERITY) {
+      warn(warnings, 'conflict_severity_cap',
+        '扩展包不能给出 ' + c.severity + ' 级冲突（插件最高 ' + CC.PACK_MAX_SEVERITY + ' 级），已丢弃', { source: source });
+      return null;
+    }
     if (!Array.isArray(c.nodes) || !c.nodes.length) {
       warn(warnings, 'conflict_no_node', '冲突没有引用任何节点，已丢弃', { source: source });
       return null;
@@ -241,6 +271,10 @@
     const e = extra || {};
     const list = Array.isArray(conflicts) ? conflicts : [];
     const bySeverity = { 1: 0, 2: 0, 3: 0 };
+    /* Result.ir：这次实际用的方言（index.dialect 由方言 normalize 标出，1.0.4 起）。
+     * 自定义方言的 index 上没有这个字段，退回默认方言，行为与以前一致。 */
+    const irVersion = (index && typeof index.dialect === 'string' && index.dialect)
+      ? index.dialect : CC.IR_VERSION;
 
     const items = list.map(function (c) {
       bySeverity[c.severity] += 1;
@@ -262,7 +296,7 @@
     return {
       contract: CC.CONTRACT_VERSION,
       version: CC.VERSION,
-      ir: CC.IR_VERSION,
+      ir: irVersion,
       doc: { title: index.title },
       stats: {
         nodes: index.nodes.length,

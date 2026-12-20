@@ -12,6 +12,10 @@ export const state = reactive({
   ir: '',
   cfg: { baseUrl: '', model: '', key: '', review: true },
   doc: { docKey: '', workKey: '', typeKey: '', baseDate: '' },
+  /* 模块开关（1.0.4）：持久化在 chaincheck.modules.v1，与 chaincheck.ai 分开。 */
+  modules: { law: false },
+  /* 最近一次结果是否来自法律模式（决定报告页是否显示免责声明等）。 */
+  lastMod: 'narrative',
   reportHtml: '',
   reviewing: false,
   memText: '',

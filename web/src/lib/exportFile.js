@@ -6,6 +6,7 @@ import { state, toast, LOG } from '../store.js';
 import { CC } from '../kernel.js';
 import { maskKey } from './config.js';
 import { readDoc, getMem } from './session.js';
+import { LAW_DISCLAIMER } from './lawText.js';
 import { saveFile as saveNativeFile, shareText } from './native.js';
 
 function pad(n) {
@@ -61,7 +62,10 @@ export function copyText(text, okMsg) {
   }
 }
 
-/* 导出文件头部的环境信息。写进去的都是排查要用的，不含密钥。 */
+/*
+ * 导出文件头部的环境信息。写进去的都是排查要用的：不含 API Key，
+ * 但可能含原文片段（提示词/原文/IR 记录与判定摘要），分享前注意。
+ */
 export function logMeta() {
   const cfg = state.cfg;
   const lines = [];
@@ -75,6 +79,14 @@ export function logMeta() {
   lines.push('文档归属 ' + JSON.stringify(readDoc()) +
     ' · 记忆 ' + CC.memory.stats(getMem()).total + ' 条');
   lines.push('当前原文 ' + (state.text || '').trim().length + ' 字 · IR 框 ' + (state.ir || '').length + ' 字符');
+  /* 日志不含 API Key，但可能含原文片段（提示词/原文/IR 与判定摘要）：导出头部也提醒。 */
+  lines.push('日志不含 API Key，但可能含原文片段（提示词/原文/IR 与判定摘要），分享前注意。');
+  /* 法律模式的结果：导出的日志里也带固定免责声明（SPEC：报告与导出都带上）。 */
+  let law = state.lastMod === 'law';
+  try { if (JSON.parse(state.ir || '{}').ir === 'chain-law/0.1') law = true; } catch (e) { /* 忽略 */ }
+  if (law) {
+    lines.push('模块 法律条款（' + LAW_DISCLAIMER + '）');
+  }
   return lines;
 }
 

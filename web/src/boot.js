@@ -6,6 +6,7 @@ import { CC } from './kernel.js';
 import { CASES, PROMPT } from './data.js';
 import { initTheme } from './lib/theme.js';
 import { loadCfg } from './lib/cfgStore.js';
+import { loadModules } from './lib/modules.js';
 import { loadDoc, loadMemory, renderMemStats, restoreTexts } from './lib/session.js';
 import { checkUpdate } from './lib/update.js';
 import { getNativeInfo, takeCrash, isNative, migrateLegacyStorage } from './lib/native.js';
@@ -45,6 +46,7 @@ function bootNow() {
   loadDoc();
   loadMemory();
   renderMemStats();
+  loadModules();
 
   const bootAt = (window.performance && performance.now) ? performance.now() : 0;
   LOG.info('启动 chaincheck v' + CC.VERSION,

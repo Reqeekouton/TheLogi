@@ -31,9 +31,18 @@
   /* C1 属性冲突：同一主体、同一属性、同一时点，取值不同。 */
   function checkAttributes(index, out) {
     const groups = new Map();
+    /* 1.0.4：方言 deadline 映射成 attr，但两个期限分属不同条款不是「同一属性两个取值」，
+     * 那是 law:deadline_conflict 的事；契约要求核心对 law 节点不误报。
+     * 硬性双保险：law 方言的 attr 节点 ext.deadline 存在时跳过属性归组。
+     * （kernel/law.js 另把 deadline 的 predicate 加了 law: 前缀，即使这里没跳过也不会同组。） */
+    const isLawDeadline = function (n) {
+      return !!(n && n.ext && typeof n.ext === 'object' && n.ext.deadline &&
+        typeof n.ext.deadline === 'object');
+    };
 
     index.nodes.forEach(function (n) {
       if (n.kind !== 'attr') return;
+      if (isLawDeadline(n)) return;
       const key = n.subject + '\u0001' + n.predicate;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(n);

@@ -142,6 +142,21 @@ h3.zone-hint { color: var(--weak); }
 input[type=checkbox] { width: auto; margin: 0; }
 .switch { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--fg); margin: 4px 0 10px; }
 
+/* ---------- 法律条款模块（1.0.4） ---------- */
+.law-disclaimer { border: 1px solid var(--notice-line); background: var(--notice-bg); color: var(--notice-fg); border-radius: 10px; padding: 10px 12px; margin: 0 0 12px; }
+.law-send-notice { border-left: 3px solid var(--mid); padding-left: 9px; margin-top: -2px; }
+details.law-entry { margin: 0 0 10px; padding: 10px 12px; }
+details.law-entry > summary { font-size: 13px; }
+.law-why { margin-top: 8px; }
+.law-why > summary { font-size: 11.5px; color: var(--dim); cursor: pointer; }
+.law-why-body { margin-top: 8px; font-size: 12.5px; color: var(--fg-2); }
+.law-why-lead { margin: 0 0 8px; font-size: 12.5px; color: var(--fg-2); }
+.law-why-row { margin: 0 0 6px; line-height: 1.55; }
+.law-why-row b { color: var(--fg); font-weight: 600; margin-right: 4px; }
+.law-why-close { color: var(--dim); font-size: 11.5px; }
+.law-why-body ul.ev { margin-top: 4px; }
+.law-why-body code { font-size: 11.5px; background: var(--panel-2); border-radius: 5px; padding: 1px 5px; }
+
 .ok { color: var(--ok); font-size: 14px; }
 .note { color: var(--mid); font-size: 12px; margin: 0 0 10px; }
 .err { background: var(--err-bg); border: 1px solid var(--err-line); color: var(--err-fg); border-radius: 10px; padding: 12px; font-size: 13px; white-space: pre-wrap; word-break: break-word; margin-bottom: 10px; }

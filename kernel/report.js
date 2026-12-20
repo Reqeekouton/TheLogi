@@ -85,7 +85,8 @@
     return {
       contract: CC.CONTRACT_VERSION,
       version: CC.VERSION,
-      ir: CC.IR_VERSION,
+      /* 1.0.4：结果里带实际方言（法律模式是 chain-law/0.1），缺省回落到默认方言。 */
+      ir: result.ir || CC.IR_VERSION,
       title: result.doc ? result.doc.title : result.index.title,
       stats: result.stats,
       review: result.review || null,

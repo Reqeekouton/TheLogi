@@ -2,11 +2,12 @@
 import { ref, computed } from 'vue';
 import { state, toast } from '../store.js';
 import { CC } from '../kernel.js';
-import { PROMPT } from '../data.js';
+import { PROMPT, LAW_PROMPT } from '../data.js';
 import { PRESETS, maskKey, keyProblem, keyWarning } from '../lib/config.js';
 import { saveCfg, applyPreset, clearKey } from '../lib/cfgStore.js';
 import { setTheme } from '../lib/theme.js';
 import { testConnection } from '../lib/ai.js';
+import { MODULE_DEFS, setModule } from '../lib/modules.js';
 import {
   checkUpdate, getManifestUrl, setManifestUrl, openUpdateUrl, currentVersionCode,
 } from '../lib/update.js';
@@ -56,6 +57,12 @@ async function onTest() {
 
 function onClearKey() {
   clearKey();
+}
+
+/* 模块开关（1.0.4）：默认关闭，立刻持久化到 chaincheck.modules.v1。 */
+function onModuleToggle(id, ev) {
+  const on = !!(ev && ev.target && ev.target.checked);
+  setModule(id, on);
 }
 
 async function onCheckUpdate() {
@@ -126,9 +133,30 @@ function onSaveManifest() {
       </div>
     </details>
 
+    <details class="panel" id="modulesPanel">
+      <summary>模块（默认关闭）</summary>
+      <div v-for="m in MODULE_DEFS" :key="m.id" class="module-row">
+        <label class="switch" :for="'module' + m.id" :id="'moduleRow_' + m.id">
+          <input
+            :id="'module' + m.id"
+            type="checkbox"
+            :checked="!!state.modules[m.id]"
+            @change="onModuleToggle(m.id, $event)"
+          >
+          <span><b>{{ m.label }}</b></span>
+        </label>
+        <p class="hint" :id="'moduleHint_' + m.id">{{ state.modules[m.id] ? m.onText : m.offText }}</p>
+      </div>
+      <p class="hint">开启后，检查页「文档类型」里的「法律条款」和「法律条款模式」入口才会生效。原文（条款全文）会发送给你配置的 AI 服务商做抽取。</p>
+    </details>
+
     <details class="panel">
       <summary>查看抽取提示词</summary>
       <pre id="promptText" class="help">{{ PROMPT }}</pre>
+      <div v-if="state.modules.law">
+        <label>法律版抽取提示词（chain-law/0.1，法律模式使用）</label>
+        <pre id="lawPromptText" class="help">{{ LAW_PROMPT }}</pre>
+      </div>
     </details>
 
     <details class="panel">
