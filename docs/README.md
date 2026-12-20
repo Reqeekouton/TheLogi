@@ -3,7 +3,8 @@
 > **项目：逻辑与你 / TheLogi**（见仓库根目录 `README.md`）  
 > **本目录是它的 Alpha 初始测试版本，代号「链检 ChainCheck」。** 正式名称与发行版另行确定。  
 > **代码与文档由 AI 编程助手实现**，需求方向、设计取舍与验收由人类决定。  
-> **Alpha 测试包发布在 [Releases](https://github.com/Reqeekouton/TheLogi/releases) 页面，仓库内不存放安装包。**
+> **Alpha 测试包发布在 [Releases](https://github.com/Reqeekouton/TheLogi/releases) 页面，仓库内不存放安装包。**  
+> **第一次用？先看 [使用场景说明](./USAGE.md)**（它是什么、有什么好处、怎么一步步用）。
 
 长文的前后逻辑与设定一致性检查器。现在是一个装在安卓上的 App。
 
