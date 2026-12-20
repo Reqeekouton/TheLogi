@@ -306,6 +306,8 @@ APK 不进仓库，仓库里只有源码。
 
 ## 1.0.4-alpha：法律条款模块
 
+**下载**：[Releases 页面](https://github.com/Reqeekouton/TheLogi/releases/tag/v1.0.4-alpha) 里的 `chaincheck-1.0.4-alpha.apk`，Android 7.0 以上直接安装。
+
 - 新方言 `chain-law/0.1` + 扩展包 `law`，不改现有 `chain-ir/0.1`；旧叙事语料 13 篇零回归
 - 7 个低误报检查器：引用失效、引用编号不符、术语多定义、术语未定义、条款缺要素、期限/通知期冲突、义务与禁止冲突
 - 插件冲突最高 2 级；`CONTRACT_VERSION` 4
@@ -370,7 +372,7 @@ Alpha 之前只做机械匹配：两条属性对不上就报，报得准，但�
 
 ## 1.0.4-alpha：法律条款模块
 
-**下载**：本地构建产物（尚未发布 Release）；默认更新地址仍为 `https://thelogi-updates.pages.dev/lastest.json`。
+**下载**：[Releases 页面](https://github.com/Reqeekouton/TheLogi/releases/tag/v1.0.4-alpha) 里的 `chaincheck-1.0.4-alpha.apk`；默认更新地址仍为 `https://thelogi-updates.pages.dev/lastest.json`。
 
 - 作为独立模块接入（新方言 + 扩展包），不把条款硬塞进现有叙事节点
 - 识别角色、义务 / 禁止 / 权利、条件、例外、定义、引用与期限
