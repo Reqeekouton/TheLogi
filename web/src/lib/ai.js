@@ -167,6 +167,7 @@ export function failAi(e) {
   const detail = e && e.detail ? '\n\n详情：\n' + e.detail : '';
   if (e && e.hint === 'notice') {
     LOG.warn('AI 未发出：' + msg, detail);
+    state.reportView = null;
     state.reportHtml = '<div class="notice">' + CC.esc(msg) + '</div>';
     state.view = 'check';
     state.checkTab = 'report';
@@ -174,6 +175,7 @@ export function failAi(e) {
   }
   const stack = (e && e.stack && !e.status && e.hint !== 'check-key') ? '\n\n' + e.stack : '';
   LOG.error('AI 调用失败', msg + detail + stack);
+  state.reportView = null;
   state.reportHtml = '<div class="err">' + CC.esc(msg) + '</div>';
   if (e && e.hint === 'check-key') {
     state.view = 'settings';

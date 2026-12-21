@@ -115,6 +115,8 @@ export async function checkUpdate(opts) {
       state.update.result = data;
       state.update.message = '发现新版本 ' + (data.versionName || ('#' + next));
       state.update.showBanner = Number(store.dismissedCode) !== next;
+      /* 有更新时弹窗让用户选择：现在下载 / 稍后下载 / 跳过本次更新。 */
+      state.update.showDialog = Number(store.skippedCode) !== next;
       LOG.info('检查更新：发现新版本',
         '本地 versionCode ' + cur + ' → ' + next + ' · ' + (data.versionName || '') +
         '\n' + (data.notes || ''));
@@ -132,6 +134,33 @@ export async function checkUpdate(opts) {
     LOG.info('检查更新没成功（' + (auto ? '自动' : '手动') + '）', String((e && e.message) || e));
   }
   return state.update;
+}
+
+/* 弹窗里点「现在下载」：打开下载地址，关掉弹窗（下次启动仍会提示）。 */
+export function updateDownloadNow() {
+  const r = state.update.result;
+  state.update.showDialog = false;
+  if (r) openUpdateUrl(r.url);
+  LOG.info('检查更新：用户选择现在下载', r ? (r.versionName || '') : '');
+}
+
+/* 弹窗里点「稍后下载」：本次不记，下次启动仍会提示。 */
+export function updateLater() {
+  state.update.showDialog = false;
+  LOG.info('检查更新：用户选择稍后下载', (state.update.result && state.update.result.versionName) || '');
+}
+
+/* 弹窗里点「跳过本次更新」：记下这个 versionCode，之后不再为它弹窗。 */
+export function updateSkip() {
+  const r = state.update.result;
+  if (r) {
+    const s = readStore();
+    s.skippedCode = Number(r.versionCode);
+    writeStore(s);
+  }
+  state.update.showDialog = false;
+  state.update.showBanner = false;
+  LOG.info('检查更新：用户跳过本次更新', r ? (r.versionName || '') : '');
 }
 
 export function dismissUpdateBanner() {

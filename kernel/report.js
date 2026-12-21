@@ -75,9 +75,9 @@
   function aiLine(c) {
     if (!c.ai) return null;
     const ai = c.ai;
-    if (ai.verdict === 'agree') return { tone: 'agree', text: 'AI 通读后也认为是问题' + (ai.why ? '：' + ai.why : '') };
-    if (ai.verdict === 'disagree') return { tone: 'disagree', text: 'AI 通读后认为不是问题' + (ai.why ? '：' + ai.why : '') };
-    return { tone: 'unsure', text: 'AI 通读后也拿不准' + (ai.why ? '：' + ai.why : '') };
+    if (ai.verdict === 'agree') return { tone: 'agree', text: 'AI 通读后也认为有问题：' + (ai.why || '（没有给出理由）') };
+    if (ai.verdict === 'disagree') return { tone: 'disagree', text: 'AI 通读后认为这条可能不是问题：' + (ai.why || '（没有给出理由）') };
+    return { tone: 'unsure', text: 'AI 通读后也拿不准：' + (ai.why || '（没有给出理由）') };
   }
 
   CC.toJSON = function (result) {

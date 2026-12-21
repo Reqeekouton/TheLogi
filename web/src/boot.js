@@ -13,7 +13,8 @@ import { getNativeInfo, takeCrash, isNative, migrateLegacyStorage } from './lib/
 
 const TAB_KEY = 'chaincheck.tab.v1';
 const MIGRATED_KEY = 'chaincheck.migrated.v1';
-const TABS = ['check', 'settings', 'log'];
+const ONBOARD_KEY = 'chaincheck.onboarded.v1';
+const TABS = ['check', 'settings', 'log', 'feedback', 'more', 'modules', 'advanced'];
 
 function applyLegacyStorage(raw) {
   if (!raw) return;
@@ -37,6 +38,9 @@ function bootNow() {
       /* 1.0.1 及以前「报告」是独立 Tab；升级后落到检查页里的结果子 Tab。 */
       state.view = 'check';
       state.checkTab = 'report';
+    } else if (t === 'log') {
+      /* 旧的「日志」Tab 现在叫「反馈」，同一个页面。 */
+      state.view = 'log';
     } else if (TABS.indexOf(t) !== -1) {
       state.view = t;
     }
@@ -69,7 +73,17 @@ function bootNow() {
   if (bootAt && window.performance && performance.now) {
     LOG.info('界面就绪', '脚本执行 + 首次渲染 ' + Math.round(performance.now() - bootAt) + 'ms');
   }
-  if (!hasKey) state.view = 'settings';
+  /* 首次打开（还没完成过引导、也没有 Key）直接进设置页配 AI。 */
+  let onboarded = false;
+  try { onboarded = !!localStorage.getItem(ONBOARD_KEY); } catch (e) { onboarded = false; }
+  /* 首次打开（没有 Key、也没完成过引导）进设置页。测试环境不覆盖。
+   * 如果 localStorage 里已经存了上次的 Tab（用户自己点过），也尊重它。 */
+  let hasSavedTab = false;
+  try { hasSavedTab = !!localStorage.getItem(TAB_KEY); } catch (e) { hasSavedTab = false; }
+  if (!onboarded && !hasKey && !hasSavedTab && import.meta.env.MODE !== 'test') {
+    state.view = 'settings';
+    try { localStorage.setItem(ONBOARD_KEY, '1'); } catch (e) { /* 忽略 */ }
+  }
 
   /* 测试环境不自动发真实网络请求；手动 checkUpdate 的测试直接调用函数。 */
   if (import.meta.env.MODE !== 'test') checkUpdate({ auto: true });

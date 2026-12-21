@@ -171,20 +171,22 @@ export function renderResult() {
   const ctx = memoryCtx(lastKernel);
   const view = CC.memory.apply(lastKernel, mem, ctx);
   const law = isLawResult(lastIR) || lastKernel.ir === LAW_DIALECT;
+  /* 0 个节点：这不是错误，是一段没有可判定内容的结果。 */
   if (view.stats.nodes === 0) {
+    state.reportView = null;
     state.reportHtml = (law ? lawDisclaimerHTML() : '') + emptyPanel(lastIR || {}, view) + droppedBlock(view);
     return;
   }
-  let html = CC.toHTML(view);
+  /* 主路径：组件读取 view 渲染卡片（ReportView）。 */
+  state.reportView = view;
+  /* 兼容路径：仍是 CC.toHTML 的字符串（法律徽章 / 低可信度说明 / 免责声明）；
+   * 0 节点 / 报错 / 导出等仍会用到。 */
+  state.reportHtml = CC.toHTML(view);
   if (law) {
-    /* 法律模块卡片：加「法律条款」来源徽章；每张卡片（1/2/3 级）下面补可展开的
-     * 「为什么可信度低 · 检查器的依据」（2/3 级用 SPEC 固定说明；1 级硬矛盾用通用说明）；
-     * 报告顶部固定免责声明。 */
-    html = injectLawBadge(html, view.conflicts);
-    html = injectLawWhy(html, view.conflicts, true);
-    html = lawDisclaimerHTML() + html;
+    state.reportHtml = injectLawBadge(state.reportHtml, view.conflicts);
+    state.reportHtml = injectLawWhy(state.reportHtml, view.conflicts, true);
+    state.reportHtml = lawDisclaimerHTML() + state.reportHtml;
   }
-  state.reportHtml = html + droppedBlock(view);
 }
 
 function reviewEnabled() {
@@ -317,6 +319,7 @@ export function annotate(cid, act) {
 
 export function showError(msg, extra) {
   LOG.error(msg, extra);
+  state.reportView = null;
   state.reportHtml = '<div class="err">' + CC.esc(msg) + '</div>';
   state.view = 'check';
   state.checkTab = 'report';
@@ -325,6 +328,7 @@ export function showError(msg, extra) {
 export function notice(msg, extra) {
   if (extra) LOG.info(msg, extra);
   else LOG.info(msg);
+  state.reportView = null;
   state.reportHtml = '<div class="notice">' + CC.esc(msg) + '</div>';
   state.view = 'check';
   state.checkTab = 'report';
@@ -377,6 +381,7 @@ export function clearAll() {
   state.text = '';
   state.ir = '';
   state.reportHtml = '';
+  state.reportView = null;
   state.lastMod = 'narrative';
   saveTexts();
 }

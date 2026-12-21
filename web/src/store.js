@@ -7,6 +7,8 @@ import { LOG, log } from './lib/log.js';
 
 export const state = reactive({
   view: 'check',
+  /* 二级页的返回目标：从设置进模块时回设置，否则回更多功能。 */
+  from: 'more',
   checkTab: 'input',
   text: '',
   ir: '',
@@ -17,6 +19,12 @@ export const state = reactive({
   /* 最近一次结果是否来自法律模式（决定报告页是否显示免责声明等）。 */
   lastMod: 'narrative',
   reportHtml: '',
+  /* 组件化报告的展示视图：CC.memory.apply 之后的 Result；0 节点 / 报错时为空。 */
+  reportView: null,
+  /* AI 抽取进行中（按钮禁用 + 结果区显示占位，不覆盖上次结果）。 */
+  checkRunning: false,
+  /* 当前结果对应的原文；原文改动后用来提示“结果可能过期”。 */
+  textForResult: '',
   reviewing: false,
   memText: '',
   theme: 'auto',
@@ -29,6 +37,7 @@ export const state = reactive({
     result: null,
     checkedAt: 0,
     showBanner: false,
+    showDialog: false,
     manifestUrl: '',
   },
   toast: { msg: '', show: false },
