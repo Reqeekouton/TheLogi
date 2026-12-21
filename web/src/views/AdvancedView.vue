@@ -113,6 +113,7 @@ function onCopyPrompt() {
   if (lawOn.value && state.doc.typeKey === '法律条款') copyText(LAW_PROMPT, '法律版提示词已复制');
   else copyText(PROMPT, '提示词已复制');
 }
+function onCopyLawPrompt() { copyText(LAW_PROMPT, '法律版提示词已复制'); }
 function onClearAll() {
   clearAll();
   toast('已清空原文与中间语言');
@@ -209,8 +210,18 @@ function go(id) { state.view = id; }
             <option value="">载入示例…</option>
             <option v-for="c in SAMPLES" :key="c.id" :value="c.id">{{ c.name }}</option>
           </select>
-          <button type="button" class="ghost-btn" id="copy" @click="onCopyPrompt">复制提示词</button>
         </div>
+        <div class="row">
+          <button type="button" class="ghost-btn" id="copy" @click="onCopyPrompt">复制叙事提示词</button>
+          <button type="button" class="ghost-btn" id="copyLaw" @click="onCopyLawPrompt">复制法律提示词</button>
+        </div>
+        <details class="group" style="margin:0 0 8px">
+          <summary>查看提示词全文</summary>
+          <div class="body">
+            <pre id="promptText" class="help">{{ PROMPT }}</pre>
+            <pre id="lawPromptText" class="help">{{ LAW_PROMPT }}</pre>
+          </div>
+        </details>
         <div class="field-mini"><b>中间语言（调试用）</b></div>
         <textarea id="ir" v-model="state.ir" placeholder="模型整理出的结构会显示在这里，一般不用动"></textarea>
         <div class="row">

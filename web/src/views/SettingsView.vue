@@ -9,13 +9,12 @@
 import { ref } from 'vue';
 import { state, toast } from '../store.js';
 import { CC } from '../kernel.js';
-import { PROMPT, LAW_PROMPT } from '../data.js';
 import { PRESETS, maskKey, keyProblem, keyWarning } from '../lib/config.js';
 import { saveCfg, clearKey } from '../lib/cfgStore.js';
 import { setTheme } from '../lib/theme.js';
 import { testConnection } from '../lib/ai.js';
 import {
-  checkUpdate, getManifestUrl, setManifestUrl, openUpdateUrl, currentVersionCode,
+  checkUpdate, openUpdateUrl, currentVersionCode,
 } from '../lib/update.js';
 import Icon from '../components/Icon.vue';
 
@@ -24,8 +23,8 @@ const versionCode = currentVersionCode();
 
 const testing = ref(false);
 const checking = ref(false);
-const updUrl = ref(getManifestUrl());
-const updOpen = ref(false);
+const updateOpen = ref(false);
+const aboutOpen = ref(false);
 
 function fpInfo() {
   const c = state.cfg;
@@ -82,10 +81,9 @@ function onDownload() {
   if (state.update.result) openUpdateUrl(state.update.result.url);
 }
 
-function onSaveManifest() {
-  const v = setManifestUrl(updUrl.value);
-  updUrl.value = v;
-  toast(v ? '更新地址已保存' : '已清空更新地址（用默认）');
+function openUpdate() {
+  updateOpen.value = true;
+  onCheckUpdate();
 }
 
 function go(id) { if (id === 'modules') { state.from = 'settings'; } state.view = id; }
@@ -149,11 +147,39 @@ function go(id) { if (id === 'modules') { state.from = 'settings'; } state.view 
       <Icon name="chevron-right" :size="18" />
     </div>
 
-    <!-- 关于与更新 -->
-    <details class="group" id="aboutPanel">
-      <summary>关于与更新 <span class="mini">（v{{ version }}）</span></summary>
-      <div class="body">
-        <p class="hint">当前版本 v{{ version }} · versionCode {{ versionCode }}</p>
+    <!-- 关于 -->
+    <div class="mod-row" style="cursor:pointer" id="aboutRow" @click="aboutOpen = true">
+      <Icon name="info" :size="20" />
+      <div class="txt">
+        <b>关于</b>
+        <p>链检 ChainCheck v{{ version }} · versionCode {{ versionCode }}</p>
+      </div>
+      <Icon name="chevron-right" :size="18" />
+    </div>
+    <div v-if="aboutOpen" class="sheet-mask" id="aboutSheet" @click.self="aboutOpen = false">
+      <div class="sheet-card" role="dialog" aria-modal="true">
+        <h2>关于</h2>
+        <p class="sheet-text">链检 ChainCheck，长文前后逻辑与设定一致性检查工具。</p>
+        <p class="sheet-text">判定在本地内核完成，AI 只负责把正文整理成结构。</p>
+        <p class="sheet-text">当前版本 v{{ version }} · versionCode {{ versionCode }}</p>
+        <div class="row"><button type="button" @click="aboutOpen = false">关闭</button></div>
+      </div>
+    </div>
+
+    <!-- 更新 -->
+    <div class="mod-row" style="cursor:pointer" id="updateRow" @click="openUpdate">
+      <Icon name="refresh-cw" :size="20" />
+      <div class="txt">
+        <b>更新</b>
+        <p>检查新版本并下载</p>
+      </div>
+      <Icon name="chevron-right" :size="18" />
+    </div>
+
+    <div v-if="updateOpen" class="sheet-mask" id="updateSheet" @click.self="updateOpen = false">
+      <div class="sheet-card" role="dialog" aria-modal="true">
+        <h2>更新</h2>
+        <p class="sheet-text">当前版本 v{{ version }} · versionCode {{ versionCode }}</p>
         <div class="row">
           <button type="button" id="checkUpdate" :disabled="checking" @click="onCheckUpdate">{{ checking ? '检查中…' : '检查更新' }}</button>
         </div>
@@ -164,28 +190,10 @@ function go(id) { if (id === 'modules') { state.from = 'settings'; } state.view 
             <button type="button" id="updateDownloadSettings" class="primary" @click="onDownload">去下载</button>
           </div>
         </div>
-        <details class="group" @toggle="updOpen = $event.target.open">
-          <summary>高级（更新地址）</summary>
-          <div class="body">
-            <label>更新地址（可改）</label>
-            <input id="updateUrl" type="url" v-model="updUrl" placeholder="https://…/lastest.json" autocomplete="off" spellcheck="false">
-            <div class="row">
-              <button type="button" id="saveUpdateUrl" @click="onSaveManifest">保存更新地址</button>
-            </div>
-            <p class="hint">默认用代码里的地址；这里填了就用你填的。清单是一份 lastest.json（Cloudflare 上就是这么放的）。</p>
-          </div>
-        </details>
-        <details class="group">
-          <summary>查看抽取提示词</summary>
-          <div class="body">
-            <pre id="promptText" class="help">{{ PROMPT }}</pre>
-            <div v-if="state.modules.law">
-              <label>法律版抽取提示词（chain-law/0.1，法律模式使用）</label>
-              <pre id="lawPromptText" class="help">{{ LAW_PROMPT }}</pre>
-            </div>
-          </div>
-        </details>
+        <div class="row" style="margin-top:8px">
+          <button type="button" @click="updateOpen = false">关闭</button>
+        </div>
       </div>
-    </details>
+    </div>
   </section>
 </template>

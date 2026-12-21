@@ -22,10 +22,10 @@ body {
 .view { padding-bottom: 8px; }
 
 .panel, details.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin-bottom: 12px; }
-details.panel > summary { font-size: 14px; font-weight: 600; cursor: pointer; list-style: none; margin: -2px 0; }
+details.panel > summary { font-size: 14px; font-weight: 600; cursor: pointer; list-style: none; margin: -2px 0; position: relative; padding-right: 22px; }
 details.panel > summary::-webkit-details-marker { display: none; }
-details.panel > summary::after { content: "›"; float: right; color: var(--dim); transform: rotate(90deg); transition: transform .15s; }
-details.panel[open] > summary::after { transform: rotate(-90deg); }
+details.panel > summary::after { content: ""; position: absolute; right: 2px; top: 50%; width: 16px; height: 16px; margin-top: -8px; background: no-repeat center/16px 16px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239a9daa' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E"); transition: transform .15s; }
+details.panel[open] > summary::after { transform: rotate(90deg); }
 details.panel > summary + * { margin-top: 12px; }
 
 label { display: block; font-size: 13px; color: var(--dim); margin: 2px 0 6px; }
@@ -182,18 +182,20 @@ footer { text-align: center; color: var(--dim); font-size: 11px; margin-top: 18p
 .toast {
   position: fixed; left: 50%; bottom: calc(80px + env(safe-area-inset-bottom));
   transform: translateX(-50%); background: var(--toast-bg); color: var(--toast-fg);
-  padding: 9px 16px; border-radius: 999px; font-size: 13px; font-weight: 600;
-  opacity: 0; transition: opacity .18s; pointer-events: none; max-width: 88vw; z-index: 40;
+  padding: 8px 14px; border-radius: 8px; font-size: 12.5px; font-weight: 600;
+  text-align: center; line-height: 1.4;
+  opacity: 0; transition: opacity .18s; pointer-events: none; max-width: 86vw; z-index: 40;
 }
 .toast.show { opacity: 1; }
 
 /* ---------- 弹层与图标（交互改版） ---------- */
 .sheet-mask { position: fixed; inset: 0; background: rgba(0, 0, 0, .55); z-index: 60; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
-.sheet-card { width: 100%; max-width: 520px; background: var(--bg); border: 1px solid var(--line); border-radius: 22px 22px 0 0; padding: 16px 14px calc(18px + env(safe-area-inset-bottom)); }
-.sheet-card h2 { font-size: 16px; margin: 0 0 8px; }
-.sheet-text { font-size: 13px; color: var(--fg-2); margin: 0 0 12px; line-height: 1.6; }
+.sheet-card { width: 100%; max-width: 520px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px 8px 0 0; padding: 14px 14px calc(16px + env(safe-area-inset-bottom)); }
+.sheet-card h2 { font-size: 15px; margin: 0 0 8px; text-align: center; }
+.sheet-text { font-size: 12.5px; color: var(--fg-2); margin: 0 0 10px; line-height: 1.6; text-align: center; }
+.sheet-card .hint { text-align: center; }
 .sheet-card .row { margin-bottom: 0; }
-.sheet-card .row button { flex: 1 1 0; }
+.sheet-card .row button { flex: 1 1 0; font-size: 13px; }
 
 .tabbar svg { width: 20px; height: 20px; }
 .tabbar .ico { display: flex; }
@@ -217,16 +219,18 @@ footer { text-align: center; color: var(--dim); font-size: 11px; margin-top: 18p
 .mini { font-size: 11.5px; color: var(--dim); line-height: 1.55; }
 .devtag { font-size: 10.5px; color: var(--mid); border: 1px dashed var(--mid); border-radius: 999px; padding: 0 6px; margin-left: 6px; font-weight: 400; }
 
-.switch { flex: none; width: 46px; height: 26px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); position: relative; cursor: pointer; display: inline-block; margin: 0; padding: 0; min-height: 0; }
+button.switch { flex: none; width: 46px; height: 26px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); position: relative; cursor: pointer; display: inline-block; margin: 0; padding: 0; min-height: 0; }
 .switch.on { background: var(--ok); border-color: var(--ok); }
 .switch i { position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--fg); display: block; }
+label.switch { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--fg); margin: 4px 0 10px; }
+label.switch input[type=checkbox] { width: 18px; height: 18px; flex: none; }
 .switch.on i { left: auto; right: 2px; }
 
 /* 折叠组 / 高级设置字段 */
 details.group { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; margin-bottom: 10px; overflow: hidden; }
-details.group > summary { font-size: 14px; font-weight: 600; padding: 12px; cursor: pointer; list-style: none; display: flex; gap: 6px; align-items: baseline; }
+details.group > summary { font-size: 14px; font-weight: 600; padding: 12px 34px 12px 12px; cursor: pointer; list-style: none; display: flex; gap: 6px; align-items: baseline; position: relative; }
 details.group > summary::-webkit-details-marker { display: none; }
-details.group > summary::after { content: "›"; margin-left: auto; color: var(--dim); }
+details.group > summary::after { content: ""; position: absolute; right: 12px; top: 50%; width: 16px; height: 16px; margin-top: -8px; background: no-repeat center/16px 16px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239a9daa' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E"); transition: transform .15s; }
 details.group[open] > summary::after { transform: rotate(90deg); }
 details.group .body { padding: 0 12px 12px; }
 details.group .body > * { margin-bottom: 8px; }
@@ -234,7 +238,9 @@ details.group .body > * { margin-bottom: 8px; }
 .field-mini b { color: var(--fg); font-weight: 600; font-size: 12.5px; }
 
 /* 页面里的次要按钮（填写/收起/修改） */
-button.ghost-btn { flex: 0 0 auto; min-height: 34px; padding: 4px 10px; font-size: 12px; color: var(--dim); background: transparent; }
+button.ghost-btn { flex: 0 0 auto; min-height: 32px; padding: 3px 9px; font-size: 12px; line-height: 1.2; color: var(--dim); background: transparent; white-space: nowrap; }
+.row > input { flex: 1 1 auto; min-width: 0; }
+.row > select { flex: 1 1 auto; min-width: 0; }
 .view-settings .panel h3 { font-size: 13px; margin: 0 0 8px; color: var(--fg-2); }
 .seg.display { display: flex; gap: 8px; }
 .seg.display button { flex: 1 1 0; }

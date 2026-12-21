@@ -673,26 +673,23 @@ describe('界面迁移到 Vue 后的功能', () => {
     const fetchMock = vi.fn(() => fakeResponse(manifest));
     vi.stubGlobal('fetch', fetchMock);
     await goView(w, 'settings');
-    await w.find('#updateUrl').setValue('https://example.test/latest.json');
-    await w.find('#saveUpdateUrl').trigger('click');
-    expect(localStorage.getItem('chaincheck.update.url')).toBe('https://example.test/latest.json');
-    await w.find('#checkUpdate').trigger('click');
+    /* 设置页「更新」行：点击打开弹框并检查更新。 */
+    await w.find('#updateRow').trigger('click');
     await flush(60);
+    expect(w.find('#updateSheet').exists()).toBe(true);
     expect(state.update.status).toBe('new');
     expect(state.update.result.versionName).toBe('9.9.9-test');
     expect(state.update.showDialog).toBe(true);
     await nextTick();
-    /* 发现新版本：弹窗（现在下载 / 稍后下载 / 跳过本次更新）。 */
+    /* 应用级更新弹窗：现在下载 / 稍后下载 / 跳过本次更新。 */
     expect(w.find('#updateDialog').exists()).toBe(true);
-    expect(w.text()).toContain('9.9.9-test');
     await w.find('#updateNow').trigger('click');
     expect(open).toHaveBeenCalledWith('https://example.test/chaincheck-9.9.9-test.apk');
-    /* 检查页仍有更新横幅与入口。 */
+    /* 关掉更新弹层，检查页仍有更新横幅与入口。 */
+    await w.find('#updateSheet .row button').trigger('click');
     await goView(w, 'check');
     expect(w.find('#updateBanner').exists()).toBe(true);
     expect(w.text()).toContain('9.9.9-test');
-    await w.find('#updateDownload').trigger('click');
-    expect(open).toHaveBeenCalledWith('https://example.test/chaincheck-9.9.9-test.apk');
   });
 
   it('更新检测：版本号不大于本地时忽略，24 小时内自动查不重复', async () => {

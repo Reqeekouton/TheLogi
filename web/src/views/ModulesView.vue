@@ -23,14 +23,19 @@ function labelOf(id) {
   return m ? m.label : id;
 }
 
-function go(id) { if (id === 'more') state.from = 'more'; state.view = id; }
+function go(id) {
+  if (id === 'more') state.from = 'more';
+  state.view = id;
+}
+/* 返回来源：从设置进入的模块页，返回设置页。 */
+function backFrom() { return state.from === 'settings' ? 'settings' : 'more'; }
 </script>
 
 <template>
   <section class="view view-modules">
     <div class="page-hd">
       <h2>模块</h2>
-      <button type="button" @click="go('more')"><Icon name="arrow-left" :size="14" /> 返回</button>
+      <button type="button" @click="go(backFrom())"><Icon name="arrow-left" :size="14" /> 返回</button>
     </div>
     <p class="mini" style="margin:0 0 8px">为检查添加规则集或文档类型。默认关闭，可按需启用。</p>
 
