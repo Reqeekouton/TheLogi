@@ -71,6 +71,10 @@ node tools/publish-update.js           chaincheck-<版本>.apk             设�
 可选命令行：`npx wrangler pages deploy dist/update --project-name chaincheck-updates`
 （需要 `wrangler login` 或 `CLOUDFLARE_API_TOKEN`；这里没实测）。
 
+**1.0.6 起用一条命令搞定**：`node tools/upload-cf.js`
+（自动生成 `dist/update/`、只带本版 `lastest.json` + APK 上传到 `thelogi-updates`、再校验线上清单）。
+令牌放 `~/.cloudflare-token`（第一行 token，第二行 accountId）或环境变量 `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID`。
+
 备选 **Cloudflare R2**：建桶 → 打开 Public access（或绑定自定义域名）→ 把两个文件传到桶根目录 → 清单地址为 `https://<公开域名>/lastest.json`。用 R2 时建议给 `lastest.json` 配 `Cache-Control: no-cache`，改完立刻生效。
 
 ### 4. 地址写在哪
