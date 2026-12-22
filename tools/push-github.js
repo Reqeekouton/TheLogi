@@ -17,7 +17,7 @@ const fs = require('fs');
 const path = require('path');
 
 const TOKEN = fs.readFileSync('/root/.github-token', 'utf8').trim();
-const REPO = 'Reqeekouton/TheLogi';
+const REPO = 'Reqeekouton/TheLogic';
 const API = 'https://api.github.com';
 const ROOT = require('path').join(__dirname, '..');
 

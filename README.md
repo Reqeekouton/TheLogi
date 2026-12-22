@@ -1,4 +1,4 @@
-# TheLogi
+# TheLogic
 
 [English Version](./README.en.md)
 
@@ -24,4 +24,4 @@
 
 Alpha 阶段的 Android 测试应用使用临时代号「链检 ChainCheck」。完整说明（能检出什么、当前版本、已知局限与路线图）见 **[docs/README.md](./docs/README.md)**。
 
-测试包发布在 [Releases](https://github.com/Reqeekouton/TheLogi/releases) 页面，仓库内不存放安装包。
+测试包发布在 [Releases](https://github.com/Reqeekouton/TheLogic/releases) 页面，仓库内不存放安装包。

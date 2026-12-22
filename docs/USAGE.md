@@ -212,4 +212,4 @@
 
 - 当前版本：**1.0.4-alpha**（alpha 测试版，功能还在完善）
 - 法律条款模块为 1.0.4 新增，默认关闭
-- 项目与软件说明见 [README.md](https://github.com/Reqeekouton/TheLogi/blob/main/docs/README.md)
+- 项目与软件说明见 [README.md](https://github.com/Reqeekouton/TheLogic/blob/main/docs/README.md)
