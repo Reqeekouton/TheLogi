@@ -6,6 +6,7 @@ import { keyProblem, keyWarning, maskKey, PRESETS } from './config.js';
 
 export function loadCfg() {
   let ok = false;
+  try { state.devMode = localStorage.getItem('chaincheck.dev.v1') === '1'; } catch (e) { /* 忽略 */ }
   try {
     const raw = localStorage.getItem('chaincheck.ai');
     if (raw) {

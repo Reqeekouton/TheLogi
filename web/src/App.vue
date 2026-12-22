@@ -1,6 +1,6 @@
 <script setup>
-import { onMounted } from 'vue';
-import { state } from './store.js';
+import { onMounted, onBeforeUnmount } from 'vue';
+import { state, nav } from './store.js';
 import { CC } from './kernel.js';
 import { boot } from './boot.js';
 import CheckView from './views/CheckView.vue';
@@ -11,6 +11,7 @@ import SettingsView from './views/SettingsView.vue';
 import LogView from './views/LogView.vue';
 import Icon from './components/Icon.vue';
 import { updateDownloadNow, updateLater, updateSkip } from './lib/update.js';
+import { tickTaskProgress } from './lib/session.js';
 
 const TABS = [
   { id: 'check', label: '检查', icon: 'pencil' },
@@ -27,10 +28,7 @@ function activeTab() {
   return 'log';
 }
 
-function go(id) {
-  state.view = id;
-  try { localStorage.setItem('chaincheck.tab.v1', id); } catch (e) { /* 忽略 */ }
-}
+function go(id) { nav(id); }
 
 /* 当前二级页的返回目标：从设置进模块 → 回设置；否则回更多功能 / 检查。 */
 function back() {
@@ -43,12 +41,41 @@ function back() {
   return false;
 }
 
+/* 1.0.6：系统返回（手势/返回键）。有上一页就回到上一页；否则给 Capacitor 默认行为。
+ * 浏览器/WebView 的 popstate 因为 go() 里 pushState 历史栈，能收到。 */
+function onPopState(ev) {
+  const st = ev && ev.state;
+  if (st && st.view) {
+    state.view = st.view;
+    if (st.view === 'check' && st.tab) state.checkTab = st.tab;
+    return;
+  }
+  /* 没有 state（第一次进入）：按层级退一级。 */
+  if (back()) {
+    try { history.pushState({ view: state.view, tab: state.checkTab }, ''); } catch (e) { /* 忽略 */ }
+  }
+}
+
+/* 1.0.6：切到后台再回来时，按已等待时间把估算进度刷新到当前位置。
+ * 请求本身若有原生保活（前台服务）会继续；这里只保证回来看到的是正确阶段，不是卡在 0%。 */
+function onVisibilityChange() {
+  if (typeof document === 'undefined') return;
+  if (document.visibilityState === 'visible' && state.task && state.task.active) {
+    tickTaskProgress(Date.now());
+  }
+}
+
 onMounted(function () {
   boot();
-  window.addEventListener('popstate', function () {
-    if (back()) history.pushState(null, '');
-  });
-  try { history.pushState(null, ''); } catch (e) { /* 忽略 */ }
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibilityChange);
+  window.addEventListener('popstate', onPopState);
+  try {
+    history.replaceState({ view: state.view, tab: state.checkTab }, '');
+  } catch (e) { /* 忽略 */ }
+});
+
+onBeforeUnmount(function () {
+  if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibilityChange);
 });
 
 defineExpose({ back });

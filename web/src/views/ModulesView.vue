@@ -1,7 +1,7 @@
 <script setup>
 /* 模块页：列出可开关的扩展模块（目前只有法律条款），开关前弹确认说明。 */
 import { ref } from 'vue';
-import { state } from '../store.js';
+import { state , nav } from '../store.js';
 import { MODULE_DEFS, MODULE_COPY, setModule } from '../lib/modules.js';
 import Icon from '../components/Icon.vue';
 import ConfirmSheet from '../components/ConfirmSheet.vue';
@@ -25,7 +25,7 @@ function labelOf(id) {
 
 function go(id) {
   if (id === 'more') state.from = 'more';
-  state.view = id;
+  nav(id);
 }
 /* 返回来源：从设置进入的模块页，返回设置页。 */
 function backFrom() { return state.from === 'settings' ? 'settings' : 'more'; }

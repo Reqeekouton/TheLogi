@@ -8,6 +8,87 @@ import { CASES } from '../data.js';
 import { keyProblem } from './config.js';
 import { reviewWithAI } from './ai.js';
 import { injectLawWhy, injectLawBadge, lawDisclaimerHTML } from './lawText.js';
+import { keepAliveStop } from './native.js';
+
+/*
+ * 1.0.6：检查 + 可选复核期间，原生前台保活只在整个流程结束时停一次。
+ * CheckView 的 finally 在没有复核时停；startReview 接管时由复核结束停。
+ */
+let reviewAlive = false;
+
+export function hasPendingReview() { return reviewAlive; }
+
+export function stopKeepAliveIfReviewFinished() {
+  reviewAlive = false;
+  keepAliveStop().catch(function () { /* 忽略 */ });
+}
+
+export function stopKeepAliveNow() {
+  reviewAlive = false;
+  keepAliveStop().catch(function () { /* 忽略 */ });
+}
+
+/*
+ * 1.0.6 等待进度：阶段名与估算进度。
+ * 阶段：prepare 5% / sent 10% / wait 10→60%（按时间爬升）/ parse 70% / kernel 80% / review 85→95% / done 100%
+ * 这是「阶段 + 时间估算」，不是真实百分比；界面会用「估算」字样提示用户。
+ */
+export const TASK_LABELS = {
+  prepare: '正在准备请求…',
+  sent: '已发送给 AI，等待回复…',
+  wait: '等待模型回复（模型正在整理内容）…',
+  parse: '收到结果，正在整理…',
+  kernel: '本地规则检查中…',
+  review: 'AI 通读复核中…',
+  done: '已完成',
+};
+
+export function setTask(phase, label) {
+  state.task.active = true;
+  state.task.phase = phase;
+  state.task.label = label || TASK_LABELS[phase] || '';
+  state.task.percent = phasePercent(phase);
+}
+
+export function endTask() {
+  state.task.active = false;
+  state.task.phase = 'done';
+  state.task.label = TASK_LABELS.done;
+  state.task.percent = 100;
+}
+
+/* 阶段的基础百分比（wait / review 由界面按时间爬升估算）。 */
+export function phasePercent(phase) {
+  if (phase === 'prepare') return 5;
+  if (phase === 'sent') return 10;
+  if (phase === 'wait') return 10;
+  if (phase === 'parse') return 70;
+  if (phase === 'kernel') return 80;
+  if (phase === 'review') return 85;
+  if (phase === 'done') return 100;
+  return 0;
+}
+
+/*
+ * 等待期间按时间把 wait / review 的进度往上爬（封顶 60% / 95%）。
+ * 由 ReportView 的定时器调用；不是真实进度，只让用户知道在动。
+ */
+export function tickTaskProgress(now) {
+  const t = state.task;
+  if (!t.active) return t.percent;
+  const elapsed = Math.max(0, (now || Date.now()) - (t.startedAt || now || Date.now()));
+  if (t.phase === 'wait') {
+    const span = 60000;
+    const base = 10;
+    const est = Math.min(60, base + (elapsed / span) * 50);
+    t.percent = Math.max(t.percent, Math.round(est));
+  } else if (t.phase === 'review') {
+    const span = 30000;
+    const est = Math.min(95, 85 + (elapsed / span) * 10);
+    t.percent = Math.max(t.percent, Math.round(est));
+  }
+  return t.percent;
+}
 
 export const LAW_DIALECT = 'chain-law/0.1';
 
@@ -214,13 +295,18 @@ function summarizeResult(res) {
     lines.push('拒收 ' + res.dropped.length + ' 个节点：');
     res.dropped.forEach(function (d) { lines.push('  × ' + d.code + ' ' + (d.message || '')); });
   }
+  /* 1.0.6：日志瘦身——冲突明细只记前 3000 字符（原先 40000），详情看报告页。 */
+  const detail = JSON.stringify(c, null, 2);
   lines.push('冲突明细 JSON：');
-  lines.push(JSON.stringify(c, null, 2).slice(0, 40000));
+  lines.push(detail.slice(0, 3000) + (detail.length > 3000 ? '\n…（共 ' + detail.length + ' 字符，已省略）' : ''));
   return lines.join('\n');
 }
 
+
 export function runWith(ir, source) {
   const src = source || '手动 IR';
+  /* 1.0.6 等待进度：抽取完成、进入本地判定。 */
+  setTask('kernel');
   /* 法律模式：IR 写的是 chain-law/0.1 时，跑 CC.run 前确认方言与包已就位。 */
   const law = isLawResult(ir);
   if (law && !ensureLawReady()) {
@@ -269,10 +355,14 @@ function startReview(result, text) {
   }
 
   state.reviewing = true;
+  setTask('review');
+  reviewAlive = true;
   p.then(function (reviewed) {
     lastKernel = reviewed;
     state.reviewing = false;
     renderResult();
+    endTask();
+    stopKeepAliveIfReviewFinished();
     const st = (reviewed.review && reviewed.review.stats) || {};
     toast('AI 复核完成，已合并意见');
     LOG.info('复核后重新渲染',
@@ -281,6 +371,8 @@ function startReview(result, text) {
       ' · 丢弃 ' + (st.dropped || 0));
   }).catch(function (e) {
     state.reviewing = false;
+    endTask();
+    stopKeepAliveIfReviewFinished();
     LOG.warn('AI 复核没成功，保留内核结果', ((e && e.message) || String(e)) + (e && e.detail ? '\n' + e.detail : ''));
     renderResult();
     toast('AI 复核没成功，先给你内核结果');

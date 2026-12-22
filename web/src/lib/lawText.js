@@ -1,3 +1,5 @@
+import { checkerLabel, sourceLabel, humanizeText } from './techText.js';
+
 /*
  * 法律条款模块的固定文案（1.0.4）。
  *
@@ -79,7 +81,7 @@ export function lawKeysLine(keys) {
   if (k.ref) parts.push('编号：' + String(k.ref));
   if (k.termName) parts.push('术语：' + String(k.termName));
   if (k.predicate) parts.push('行为：' + String(k.predicate));
-  if (k.kind) parts.push('类别：' + String(k.kind));
+  if (k.kind) parts.push('类别：' + humanizeText(k.kind));
   return parts.join(' · ');
 }
 
@@ -122,13 +124,14 @@ export function lawWhyHTML(c, force) {
   const lines = [];
   lines.push('<p class="law-why-lead">' + esc(hard ? LAW_HARD_RULE_TEXT : LAW_LOW_CONFIDENCE) + '</p>');
 
-  const checkerName = (info && info.checker) || String(c.source || '');
+  /* 1.0.6：检查器/来源用中文名，英文 id 只在技术细节与日志里。 */
+  const checkerName = checkerLabel(c.type) || sourceLabel(c.source);
   const checkerText = info
     ? info.text
     : (hard
-      ? ('内核内置规则（' + (c.type || '') + '）按原文引文判出的硬矛盾。')
-      : ('内核内置检查器（' + (c.type || '') + '）的结构判定，不涉及法律效力。'));
-  lines.push('<div class="law-why-row"><b>检查器</b>：<code>' + esc(checkerName) + '</code> ' +
+      ? '本地规则按原文引文判出的硬矛盾。'
+      : '本地规则的结构判定，不涉及法律效力。');
+  lines.push('<div class="law-why-row"><b>检查方法</b>：' + esc(checkerName) + ' ' +
     esc(checkerText) + '</div>');
 
   const what = lawKeysLine(c.keys);

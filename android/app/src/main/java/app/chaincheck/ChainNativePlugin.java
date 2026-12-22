@@ -2,6 +2,7 @@ package app.chaincheck;
 
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -26,6 +27,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import org.json.JSONArray;
 import org.json.JSONTokener;
 
 /**
@@ -165,6 +167,242 @@ public class ChainNativePlugin extends Plugin {
             Log.e(TAG, "写日志文件失败", e);
             return "";
         }
+    }
+
+    /**
+     * 1.0.6：日志留在应用私有目录（filesDir/logs/），按天分文件，自动清理 7 天前的旧日志。
+     * 只有用户点「导出」时才复制到公共「下载」目录。
+     */
+    private static final int LOG_KEEP_DAYS = 7;
+
+    private static File logDir(Context ctx) {
+        File dir = new File(ctx.getFilesDir(), "logs");
+        if (!dir.exists()) dir.mkdirs();
+        return dir;
+    }
+
+    private static String logDate() {
+        return new java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(new java.util.Date());
+    }
+
+    /** 删掉超过 7 天的日志文件。 */
+    private static void pruneLogs(Context ctx) {
+        try {
+            File dir = logDir(ctx);
+            File[] files = dir.listFiles();
+            if (files == null) return;
+            long cutoff = System.currentTimeMillis() - LOG_KEEP_DAYS * 24L * 60L * 60L * 1000L;
+            for (File f : files) {
+                if (f.isFile() && f.getName().endsWith(".log") && f.lastModified() < cutoff) {
+                    //noinspection ResultOfMethodCallIgnored
+                    f.delete();
+                }
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "清理旧日志失败", e);
+        }
+    }
+
+    @PluginMethod
+    public void logAppend(final PluginCall call) {
+        final String line = call.getString("line", "");
+        if (line == null || line.isEmpty()) {
+            call.resolve();
+            return;
+        }
+        executor.execute(
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            Context ctx = getContext();
+                            pruneLogs(ctx);
+                            File f = new File(logDir(ctx), "chaincheck-" + logDate() + ".log");
+                            try (FileWriter w = new FileWriter(f, true)) {
+                                w.write(line);
+                                if (!line.endsWith("\n")) w.write("\n");
+                            }
+                        } catch (Exception e) {
+                            Log.w(TAG, "写日志失败", e);
+                        }
+                        call.resolve();
+                    }
+                }
+        );
+    }
+
+    /** 列出私有目录里的日志文件（名字 + 大小），用于界面显示。 */
+    @PluginMethod
+    public void logList(PluginCall call) {
+        try {
+            Context ctx = getContext();
+            pruneLogs(ctx);
+            File[] files = logDir(ctx).listFiles();
+            JSObject ret = new JSObject();
+            JSONArray arr = new JSONArray();
+            long total = 0;
+            if (files != null) {
+                java.util.Arrays.sort(files, new java.util.Comparator<File>() {
+                    @Override
+                    public int compare(File a, File b) { return a.getName().compareTo(b.getName()); }
+                });
+                for (File f : files) {
+                    if (!f.isFile() || !f.getName().endsWith(".log")) continue;
+                    JSObject o = new JSObject();
+                    o.put("name", f.getName());
+                    o.put("size", f.length());
+                    o.put("modified", f.lastModified());
+                    arr.put(o);
+                    total += f.length();
+                }
+            }
+            ret.put("files", arr);
+            ret.put("total", total);
+            call.resolve(ret);
+        } catch (Exception e) {
+            Log.w(TAG, "列日志失败", e);
+            call.resolve(new JSObject());
+        }
+    }
+
+    /** 读取全部日志文本（合并，按文件名顺序）。 */
+    @PluginMethod
+    public void logReadAll(final PluginCall call) {
+        executor.execute(
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        StringBuilder sb = new StringBuilder();
+                        try {
+                            Context ctx = getContext();
+                            pruneLogs(ctx);
+                            File[] files = logDir(ctx).listFiles();
+                            if (files != null) {
+                                java.util.Arrays.sort(files, new java.util.Comparator<File>() {
+                                    @Override
+                                    public int compare(File a, File b) { return a.getName().compareTo(b.getName()); }
+                                });
+                                for (File f : files) {
+                                    if (!f.isFile() || !f.getName().endsWith(".log")) continue;
+                                    try (FileInputStream in = new FileInputStream(f)) {
+                                        byte[] buf = new byte[(int) Math.min(f.length(), 4 * 1024 * 1024)];
+                                        int n = in.read(buf);
+                                        if (n > 0) sb.append(new String(buf, 0, n, StandardCharsets.UTF_8));
+                                    }
+                                    sb.append("\n");
+                                }
+                            }
+                        } catch (Exception e) {
+                            Log.w(TAG, "读日志失败", e);
+                        }
+                        JSObject ret = new JSObject();
+                        ret.put("text", sb.toString());
+                        call.resolve(ret);
+                    }
+                }
+        );
+    }
+
+    /** 导出：把全部保留的日志复制到公共「下载」目录（一个文件），返回路径。 */
+    @PluginMethod
+    public void logExport(final PluginCall call) {
+        final String name = call.getString("name", "chaincheck-log.log");
+        final String header = call.getString("header", "");
+        executor.execute(
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        String path = "";
+                        try {
+                            Context ctx = getContext();
+                            pruneLogs(ctx);
+                            StringBuilder sb = new StringBuilder();
+                            sb.append(header);
+                            File[] files = logDir(ctx).listFiles();
+                            if (files != null) {
+                                java.util.Arrays.sort(files, new java.util.Comparator<File>() {
+                                    @Override
+                                    public int compare(File a, File b) { return a.getName().compareTo(b.getName()); }
+                                });
+                                for (File f : files) {
+                                    if (!f.isFile() || !f.getName().endsWith(".log")) continue;
+                                    try (FileInputStream in = new FileInputStream(f)) {
+                                        byte[] buf = new byte[(int) Math.min(f.length(), 8 * 1024 * 1024)];
+                                        int n = in.read(buf);
+                                        if (n > 0) sb.append(new String(buf, 0, n, StandardCharsets.UTF_8));
+                                    }
+                                    sb.append("\n");
+                                }
+                            }
+                            path = writeDownload(ctx, name, sb.toString());
+                            if (path.isEmpty()) path = writePrivate(ctx, name, sb.toString());
+                        } catch (Exception e) {
+                            Log.w(TAG, "导出日志失败", e);
+                        }
+                        JSObject ret = new JSObject();
+                        ret.put("path", path);
+                        call.resolve(ret);
+                    }
+                }
+        );
+    }
+
+    /** 清空私有目录里的全部日志。 */
+    @PluginMethod
+    public void logClear(PluginCall call) {
+        try {
+            File[] files = logDir(getContext()).listFiles();
+            if (files != null) {
+                for (File f : files) {
+                    if (f.isFile() && f.getName().endsWith(".log")) {
+                        //noinspection ResultOfMethodCallIgnored
+                        f.delete();
+                    }
+                }
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "清空日志失败", e);
+        }
+        call.resolve();
+    }
+
+    /**
+     * 1.0.6：一次检查/复核期间唤起前台服务 + WakeLock，避免切到后台后 WebView 被冻结、结果不生成。
+     * 调用方在请求开始前 start、结束时 stop（成功/失败/超时都调）。
+     */
+    @PluginMethod
+    public void keepAliveStart(PluginCall call) {
+        final String text = call.getString("text", "正在检查，完成后通知");
+        getContext();
+        try {
+            Intent intent = new Intent(getContext(), CheckKeepAliveService.class);
+            intent.putExtra(CheckKeepAliveService.EXTRA_TEXT, text);
+            if (Build.VERSION.SDK_INT >= 26) {
+                getContext().startForegroundService(intent);
+            } else {
+                getContext().startService(intent);
+            }
+            JSObject ret = new JSObject();
+            ret.put("ok", true);
+            call.resolve(ret);
+        } catch (Exception e) {
+            Log.w(TAG, "前台保活服务启动失败，页面仍会继续请求", e);
+            JSObject ret = new JSObject();
+            ret.put("ok", false);
+            call.resolve(ret);
+        }
+    }
+
+    @PluginMethod
+    public void keepAliveStop(PluginCall call) {
+        try {
+            getContext().stopService(new Intent(getContext(), CheckKeepAliveService.class));
+        } catch (Exception e) {
+            Log.w(TAG, "停止前台保活服务失败", e);
+        }
+        JSObject ret = new JSObject();
+        ret.put("ok", true);
+        call.resolve(ret);
     }
 
     /**

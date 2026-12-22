@@ -1,9 +1,9 @@
 <script setup>
 /* 更多功能：检查页的入口页，列出高级设置、模块和后续功能。 */
-import { state } from '../store.js';
+import { state , nav } from '../store.js';
 import Icon from '../components/Icon.vue';
 
-function go(id) { if (id === 'modules' || id === 'advanced') state.from = 'more'; state.view = id; }
+function go(id) { if (id === 'modules' || id === 'advanced') state.from = 'more'; nav(id); }
 </script>
 
 <template>
@@ -18,7 +18,7 @@ function go(id) { if (id === 'modules' || id === 'advanced') state.from = 'more'
       <Icon name="sliders-horizontal" :size="20" />
       <div class="txt">
         <b>高级设置</b>
-        <p>记录作品与章节、管理标注记忆、调试中间语言。</p>
+        <p>记录作品与章节、管理标注记忆。</p>
       </div>
       <Icon name="chevron-right" :size="18" />
     </div>

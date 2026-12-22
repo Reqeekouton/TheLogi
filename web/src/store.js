@@ -13,6 +13,8 @@ export const state = reactive({
   text: '',
   ir: '',
   cfg: { baseUrl: '', model: '', key: '', review: true },
+  /* 1.0.6：开发者模式（默认关）。关着时界面不出现调试/提示词/中间语言等开发者内容。 */
+  devMode: false,
   doc: { docKey: '', workKey: '', typeKey: '', baseDate: '' },
   /* 模块开关（1.0.4）：持久化在 chaincheck.modules.v1，与 chaincheck.ai 分开。 */
   modules: { law: false },
@@ -23,8 +25,28 @@ export const state = reactive({
   reportView: null,
   /* AI 抽取进行中（按钮禁用 + 结果区显示占位，不覆盖上次结果）。 */
   checkRunning: false,
+  /*
+   * 1.0.6 等待进度：一次检查的当前阶段。
+   * active / phase / label / percent（估算，不是真实百分比）/ startedAt。
+   * 阶段：prepare → sent → wait → parse → kernel → review → done。
+   */
+  task: {
+    active: false,
+    phase: '',
+    label: '',
+    percent: 0,
+    startedAt: 0,
+  },
   /* 当前结果对应的原文；原文改动后用来提示“结果可能过期”。 */
   textForResult: '',
+  /*
+   * 1.0.6：原文标注与详细报告的双向跳转。
+   * focusCard：在「结果」页要滚动/高亮的卡片 id；
+   * focusLine：在「原文」页要滚动/高亮的行号。
+   * 由 ReportView / AnnotatedText 读取后自行清除。
+   */
+  focusCard: '',
+  focusLine: 0,
   reviewing: false,
   memText: '',
   theme: 'auto',
@@ -44,6 +66,14 @@ export const state = reactive({
 });
 
 let toastTimer = 0;
+
+/* 1.0.6：所有页面切换走这里——写浏览器历史，系统返回手势/返回键能回到上一页。 */
+export function nav(view) {
+  if (!view) return;
+  state.view = view;
+  try { localStorage.setItem('chaincheck.tab.v1', view); } catch (e) { /* 忽略 */ }
+  try { history.pushState({ view: view, tab: state.checkTab }, ''); } catch (e) { /* 忽略 */ }
+}
 
 export function toast(msg) {
   state.toast.msg = msg;

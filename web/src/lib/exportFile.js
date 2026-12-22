@@ -7,7 +7,7 @@ import { CC } from '../kernel.js';
 import { maskKey } from './config.js';
 import { readDoc, getMem } from './session.js';
 import { LAW_DISCLAIMER } from './lawText.js';
-import { saveFile as saveNativeFile, shareText } from './native.js';
+import { saveFile as saveNativeFile, shareText, logReadAll as nativeLogReadAll, logExport as nativeLogExport, logClear as nativeLogClear } from './native.js';
 
 function pad(n) {
   return n < 10 ? '0' + n : String(n);
@@ -91,8 +91,24 @@ export function logMeta() {
 }
 
 export async function exportLog() {
-  const text = LOG.text(logMeta());
   const name = logFileName();
+  const meta = logMeta();
+  /* 1.0.6：APK 里日志在应用私有目录——导出时把全部保留的日志合并写到公共「下载」目录。 */
+  if (LOG.isNativeStore && LOG.isNativeStore()) {
+    let header = '=== 链检 ChainCheck 运行日志 ===\n';
+    if (meta && meta.length) header += meta.join('\n') + '\n';
+    header += '导出时间 ' + new Date().toString() + '\n';
+    header += '说明：以下为应用私有目录中保留的全部日志（按天分文件，保留 7 天）合并结果。\n\n';
+    const path = await nativeLogExport(name, header);
+    if (path) {
+      state.logPath = '已保存：' + path;
+      LOG.info('日志已导出为文件', path + ' · ' + name);
+      toast('已保存：' + path);
+      return;
+    }
+    /* 原生导出失败就退回内存里的尾部日志。 */
+  }
+  const text = LOG.text(meta);
   const path = await bridgeSave(name, text);
   if (path) {
     state.logPath = '已保存：' + path;

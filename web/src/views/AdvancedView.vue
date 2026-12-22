@@ -1,11 +1,12 @@
 <script setup>
 /*
  * 高级设置：检查页的独立二级页。
- * 作品与章节 / 最近检查 / 文档类型与时间基准 / 记忆 / 开发者选项。
+ * 作品与章节 / 时间基准 / 记忆 / 开发者选项。
+ * 1.0.6：文档类型移到检查页原文框上方，这里不再出现。
  * 字段默认只显示当前值 + 「填写 / 修改」按钮，点了才出现输入框。
  */
-import { ref, computed, watch, onMounted } from 'vue';
-import { state, toast, LOG } from '../store.js';
+import { ref, computed, onMounted } from 'vue';
+import { state, toast, LOG , nav } from '../store.js';
 import { CASES, PROMPT, LAW_PROMPT } from '../data.js';
 import { readFileAsText } from '../lib/files.js';
 import {
@@ -17,31 +18,15 @@ import Icon from '../components/Icon.vue';
 import ConfirmSheet from '../components/ConfirmSheet.vue';
 
 const SAMPLES = CASES;
-const DOC_TYPES = [
-  { value: '', label: '不归类' },
-  { value: '小说', label: '小说 / 故事' },
-  { value: '论辩', label: '论辩 / 说明' },
-  { value: '设定', label: '设定集' },
-  { value: '其他', label: '其他' },
-];
 
 /* 哪些字段正在编辑（默认全部收起，只显示当前值）。 */
-const editing = ref({ docKey: false, workKey: false, typeKey: false, baseDate: false });
+const editing = ref({ docKey: false, workKey: false, baseDate: false });
 const memFileInput = ref(null);
 const sampleSel = ref('');
 const memClear = ref(false);
 const devOpen = ref(false);
 
 const lawOn = computed(function () { return !!state.modules.law; });
-const typeOptions = computed(function () {
-  const list = DOC_TYPES.slice();
-  list.push({ value: '法律条款', label: '法律条款（需启用模块）' });
-  return list;
-});
-const docTypeLabel = computed(function () {
-  const t = typeOptions.value.find(function (x) { return x.value === state.doc.typeKey; });
-  return t ? t.label : '未设置';
-});
 
 function labelOf(key) {
   const v = state.doc[key];
@@ -51,16 +36,8 @@ function labelOf(key) {
 function startEdit(key) { editing.value[key] = true; }
 function stopEdit(key) { editing.value[key] = false; }
 
-/* 文档类型下拉：选「法律条款」需要模块已开；模块关闭时自动清掉该项。 */
-watch(lawOn, function (on) {
-  if (!on && state.doc.typeKey === '法律条款') {
-    state.doc.typeKey = '';
-    docChanged();
-  }
-});
-
 function onDocChange() {
-  stopEdit('docKey'); stopEdit('workKey'); stopEdit('typeKey');
+  stopEdit('docKey'); stopEdit('workKey');
   docChanged();
   saveTexts();
 }
@@ -97,7 +74,7 @@ function onSample() {
 function onManual() {
   const raw = (state.ir || '').trim();
   if (!raw) {
-    toast('还没有中间语言。先点「AI 抽取并检查」，或粘贴 JSON。');
+    toast('还没有抽取结果。先点「AI 抽取并检查」。');
     return;
   }
   let ir;
@@ -116,9 +93,17 @@ function onCopyPrompt() {
 function onCopyLawPrompt() { copyText(LAW_PROMPT, '法律版提示词已复制'); }
 function onClearAll() {
   clearAll();
-  toast('已清空原文与中间语言');
+  toast('已清空原文与抽取结果');
 }
-function go(id) { state.view = id; }
+function go(id) { nav(id); }
+
+/* 1.0.6：开发者模式开关。默认关；打开后才显示提示词、中间语言等调试内容。 */
+function toggleDev() {
+  state.devMode = !state.devMode;
+  try { localStorage.setItem('chaincheck.dev.v1', state.devMode ? '1' : '0'); } catch (e) { /* 忽略 */ }
+  if (state.devMode) devOpen.value = true;
+  LOG.info('开发者模式' + (state.devMode ? '已开启' : '已关闭'));
+}
 </script>
 
 <template>
@@ -160,22 +145,9 @@ function go(id) { state.view = id; }
     </details>
 
     <details class="group">
-      <summary>文档类型与时间基准</summary>
+      <summary>时间基准</summary>
       <div class="body">
-        <div class="field-mini"><b>文档类型</b></div>
-        <div v-if="!editing.typeKey" class="row">
-          <span class="mini" style="flex:1">{{ docTypeLabel }}</span>
-          <button type="button" class="ghost-btn" @click="startEdit('typeKey')">{{ state.doc.typeKey ? '修改' : '＋ 选择' }}</button>
-        </div>
-        <div v-else class="row">
-          <select id="docType" v-model="state.doc.typeKey" @change="onDocChange">
-            <option v-for="t in typeOptions" :key="t.value" :value="t.value">{{ t.label }}</option>
-          </select>
-          <button type="button" class="ghost-btn" @click="stopEdit('typeKey')">收起</button>
-        </div>
-        <p class="mini">不填按一般文档处理。{{ lawOn ? '' : '启用「法律条款」模块后，可选择「法律条款」。' }}</p>
-
-        <div class="field-mini" style="margin-top:10px"><b>故事起点日期</b></div>
+        <div class="field-mini"><b>故事起点日期</b></div>
         <div v-if="!editing.baseDate" class="row">
           <span class="mini" style="flex:1">{{ labelOf('baseDate') }}</span>
           <button type="button" class="ghost-btn" @click="startEdit('baseDate')">{{ state.doc.baseDate ? '修改' : '＋ 填写' }}</button>
@@ -185,6 +157,7 @@ function go(id) { state.view = id; }
           <button type="button" class="ghost-btn" @click="stopEdit('baseDate')">收起</button>
         </div>
         <p v-if="editing.baseDate" class="mini">仅当原文使用「第一天 / 最后一天」等相对日期时需要填写。</p>
+        <p class="mini">文档类型已移到检查页上方，这里不再重复设置。</p>
       </div>
     </details>
 
@@ -202,7 +175,14 @@ function go(id) { state.view = id; }
       </div>
     </details>
 
-    <details class="group" :open="devOpen" @toggle="devOpen = $event.target.open">
+    <div class="dev-switch-row">
+      <label class="switch">
+        <input type="checkbox" id="devMode" :checked="state.devMode" @change="toggleDev">
+        <span>开发者模式（显示调试内容）</span>
+      </label>
+    </div>
+
+    <details v-if="state.devMode" class="group" :open="devOpen" @toggle="devOpen = $event.target.open">
       <summary>开发者选项<span class="devtag">调试</span></summary>
       <div class="body">
         <div class="row">
@@ -222,7 +202,7 @@ function go(id) { state.view = id; }
             <pre id="lawPromptText" class="help">{{ LAW_PROMPT }}</pre>
           </div>
         </details>
-        <div class="field-mini"><b>中间语言（调试用）</b></div>
+        <div class="field-mini"><b>抽取结果（调试用）</b></div>
         <textarea id="ir" v-model="state.ir" placeholder="模型整理出的结构会显示在这里，一般不用动"></textarea>
         <div class="row">
           <button type="button" id="run" @click="onManual">用这段结构重新检查</button>

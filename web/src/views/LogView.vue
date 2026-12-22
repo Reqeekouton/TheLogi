@@ -1,6 +1,7 @@
 <script setup>
 import { state, LOG, log, toast } from '../store.js';
 import { exportLog, shareLog, copyText, logMeta } from '../lib/exportFile.js';
+import { logClear as nativeLogClear } from '../lib/native.js';
 
 function onExport() {
   exportLog();
@@ -14,6 +15,8 @@ function onShare() {
 function onClear() {
   state.logPath = '';
   LOG.clear();
+  /* 1.0.6：APK 里日志在应用私有目录，清空时一起删。 */
+  if (LOG.isNativeStore && LOG.isNativeStore()) nativeLogClear();
   toast('日志已清空');
 }
 function onCopyGroup() {
@@ -41,7 +44,7 @@ function onCopyGroup() {
         <button type="button" id="logClear" @click="onClear">清空</button>
       </div>
       <p class="hint" id="logPath">
-        {{ state.logPath || '出问题就点「导出日志文件」，文件会存到手机的「下载」目录，然后把那个文件发我。日志里不含 API Key，但可能含原文片段（提示词/原文/IR 与判定摘要），分享前注意。' }}
+        {{ state.logPath || '日志默认只保存在应用私有目录，保留最近 7 天；点「导出日志文件」才会写到手机「下载」目录。日志里不含 API Key，但可能含原文片段，分享前注意。' }}
       </p>
     </details>
     <!-- QQ 群聊：复制群号到 QQ 搜索加入 -->

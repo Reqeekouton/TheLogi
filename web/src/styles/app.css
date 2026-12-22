@@ -164,6 +164,46 @@ details.law-entry > summary { font-size: 13px; }
 .working { color: var(--dim); font-size: 14px; padding: 18px 0; text-align: center; }
 .working::after { content: ""; display: inline-block; width: 1em; text-align: left; animation: dots 1.2s steps(4, end) infinite; }
 @keyframes dots { 0% { content: ""; } 25% { content: "·"; } 50% { content: "··"; } 75% { content: "···"; } }
+
+/* 1.0.6 等待进度：阶段条 + 时间估算 */
+.working-box { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 12px 12px; margin-bottom: 12px; }
+.working-box .stage { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+.working-box .stage b { font-size: 13.5px; }
+.working-box .stage .pct { margin-left: auto; font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.working-box .bar { height: 8px; border-radius: 999px; background: var(--panel-2); overflow: hidden; border: 1px solid var(--line); }
+.working-box .bar i { display: block; height: 100%; background: var(--primary-bg); width: 0; transition: width .5s linear; border-radius: 999px; }
+.working-box .est { margin-top: 7px; font-size: 11px; color: var(--dim); }
+.working-box .est2 { margin-top: 4px; font-size: 10.5px; color: var(--muted); }
+.phase-list { list-style: none; padding: 0; margin: 10px 0 0; font-size: 11.5px; color: var(--dim); }
+.phase-list li { padding: 2px 0 2px 16px; position: relative; }
+.phase-list li::before { content: "○"; position: absolute; left: 0; }
+.phase-list li.done { color: var(--fg-3); } .phase-list li.done::before { content: "✓"; color: var(--ok); }
+.phase-list li.now { color: var(--fg); font-weight: 600; } .phase-list li.now::before { content: "●"; color: var(--mid); }
+.phase-list li.todo::before { content: "○"; color: var(--line); }
+
+/* 1.0.6 原文标注（第 4 条：问题行按级别着色） */
+.annot-panel > label { margin-bottom: 4px; }
+.annot-fold { margin: 0 0 12px; }
+.annot-fold > summary { font-size: 12.5px; color: var(--dim); cursor: pointer; padding: 4px 0; }
+.annot-view { margin-top: 6px; }
+.legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 11px; color: var(--dim); margin: 0 0 8px; }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.legend .lv1 { background: var(--hard); } .legend .lv2 { background: var(--mid); } .legend .lv3 { background: var(--weak); }
+.annot { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 4px 0; }
+.annot-line { display: flex; gap: 8px; padding: 5px 10px; font-size: 12.5px; line-height: 1.55; border-left: 3px solid transparent; }
+.annot-line .no { flex: 0 0 26px; text-align: right; color: var(--muted); font-size: 10.5px; padding-top: 2px; font-variant-numeric: tabular-nums; }
+.annot-line .tx { flex: 1 1 auto; min-width: 0; word-break: break-word; }
+.annot-line.lv1 { background: var(--hard-bg); border-left-color: var(--hard); }
+.annot-line.lv2 { background: var(--mid-bg); border-left-color: var(--mid); }
+.annot-line.lv3 { background: var(--weak-bg); border-left-color: var(--weak); }
+.annot-line .tag { display: inline-block; font-size: 10px; padding: 1px 5px; border-radius: 999px; margin-left: 5px; border: 1px solid currentColor; vertical-align: 1px; }
+.annot-line.lv1 .tag { color: var(--hard); } .annot-line.lv2 .tag { color: var(--mid); } .annot-line.lv3 .tag { color: var(--weak); }
+.annot-line.flash, .card.flash { box-shadow: 0 0 0 2px var(--mid); transition: box-shadow .2s; }
+.annot-line[data-card] { cursor: pointer; }
+.annot-line[data-card]:active { opacity: .75; }
+.annot-sub { margin: 4px 0 0; font-size: 11px; color: var(--dim); }
+.back-line { display: inline-block; margin: 0 0 8px; min-height: 26px; padding: 3px 8px; font-size: 10.5px; color: var(--dim); background: transparent; border: 1px dashed var(--line); border-radius: 999px; flex: 0 0 auto; }
 pre.help { white-space: pre-wrap; font-size: 12px; color: var(--fg-3); background: var(--panel-2); padding: 10px; border-radius: 8px; max-height: 220px; overflow: auto; }
 pre.log { max-height: 260px; font-family: ui-monospace, monospace; font-size: 11px; line-height: 1.6; }
 .log-count { color: var(--hard); font-weight: 600; }
@@ -204,6 +244,11 @@ footer { text-align: center; color: var(--dim); font-size: 11px; margin-top: 18p
 /* 首页摘要行 */
 .summary-line { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--dim); margin: 0 2px 8px; }
 .summary-line .gear { margin-left: auto; min-height: 34px; padding: 4px 10px; font-size: 12.5px; background: transparent; border-style: dashed; flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; }
+
+/* 1.0.6：文档类型选择（从高级设置移到检查页原文框上方） */
+.doctype-row { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; }
+.doctype-row .lbl { flex: 0 0 auto; font-size: 12.5px; color: var(--dim); margin: 0; }
+.doctype-row select { flex: 1 1 auto; min-width: 0; margin: 0; padding: 8px 10px; min-height: 38px; font-size: 13px; }
 
 /* 更多功能 / 模块 / 高级设置 页 */
 .page-hd { display: flex; align-items: center; gap: 8px; margin: 4px 2px 12px; }

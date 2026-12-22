@@ -2,16 +2,19 @@
 /*
  * 检查页（输入 + 结果两个子 Tab）。
  * 原文框、字数、选择文件、AI 按钮、右上角「更多功能」入口。
- * 文档归属 / 法律模式 / 记忆 / 中间语言都搬去了「更多功能 → 高级设置」。
+ * 1.0.6：文档类型从「更多功能 → 高级设置」移到本页原文框上方；
+ * 作品与章节 / 时间基准 / 记忆 / 中间语言仍在高级设置。
  */
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { state, toast, LOG } from '../store.js';
 import { LAW_PROMPT } from '../data.js';
 import { readFileAsText, isBinary } from '../lib/files.js';
-import { saveTexts, getLastKernel, runWith } from '../lib/session.js';
+import { saveTexts, docChanged, getLastKernel, runWith, setTask, endTask } from '../lib/session.js';
 import { extractWithAI, failAi } from '../lib/ai.js';
 import { LAW_SEND_NOTICE } from '../lib/lawText.js';
 import { openUpdateUrl, dismissUpdateBanner } from '../lib/update.js';
+import { keepAliveStart } from '../lib/native.js';
+import { hasPendingReview, stopKeepAliveNow } from '../lib/session.js';
 import ReportView from './ReportView.vue';
 import Icon from '../components/Icon.vue';
 
@@ -19,10 +22,38 @@ const fileInput = ref(null);
 const busy = ref(false);
 const fileMsg = ref(null);
 
+const DOC_TYPES = [
+  { value: '', label: '不归类' },
+  { value: '小说', label: '小说 / 故事' },
+  { value: '论辩', label: '论辩 / 说明' },
+  { value: '设定', label: '设定集' },
+  { value: '其他', label: '其他' },
+];
+
 /* 法律模式：模块开了且文档类型=法律条款。 */
 const lawActive = computed(function () {
   return !!state.modules.law && state.doc.typeKey === '法律条款';
 });
+
+/* 1.0.6：文档类型选择放在检查页；「法律条款」只在模块开启时可选项。 */
+const typeOptions = computed(function () {
+  const list = DOC_TYPES.slice();
+  if (state.modules.law) list.push({ value: '法律条款', label: '法律条款（需启用模块）' });
+  return list;
+});
+
+/* 法律模块关了就清掉已选的「法律条款」，与高级设置原来的行为一致。 */
+watch(function () { return !!state.modules.law; }, function (on) {
+  if (!on && state.doc.typeKey === '法律条款') {
+    state.doc.typeKey = '';
+    docChanged();
+  }
+});
+
+function onDocType() {
+  docChanged();
+  saveTexts();
+}
 
 const len = computed(function () { return state.text.length; });
 
@@ -31,7 +62,7 @@ const hint = computed(function () {
   if (n > 6000) return { warn: true, text: '这篇 ' + n + ' 字，可能超出模型上下文，建议分章送检。' };
   if (n > 0 && n < 30) return { warn: true, text: '只有 ' + n + ' 字，几句话里多半没有能判定的东西，抽出来可能是空的。' };
   if (lawActive.value) {
-    return { warn: false, text: '法律模式：用法律版提示词抽取条款结构（引用、定义、期限、义务与禁止），只在本地判断形式一致性，不判断法律效力。' };
+    return { warn: false, text: '法律模式：按法律条款的方式拆出引用、定义、期限、义务与禁止，只在本地检查条款之间的形式一致性，不判断法律效力。' };
   }
   return { warn: false, text: '抽取与复核会把原文发送到你配置的 AI 服务商；判定在本地完成。超过 6000 字建议分章。' };
 });
@@ -50,7 +81,13 @@ const docLabel = computed(function () {
   return parts.length ? parts.join(' · ') : '未命名';
 });
 
-function setCheckTab(t) { state.checkTab = t === 'report' ? 'report' : 'input'; }
+function setCheckTab(t) {
+  const next = t === 'report' ? 'report' : 'input';
+  if (next === state.checkTab) return;
+  state.checkTab = next;
+  /* 1.0.6：子 Tab 切换也写历史，系统返回手势可以从「结果」回到「原文」。 */
+  try { history.pushState({ view: state.view, tab: next }, ''); } catch (e) { /* 忽略 */ }
+}
 
 function pick() { if (fileInput.value) fileInput.value.click(); }
 
@@ -91,24 +128,36 @@ async function onAI() {
   busy.value = true;
   state.textForResult = state.text;
   state.checkRunning = true;
-  setCheckTab('report');
+  setTask('prepare');
+  if (state.checkTab !== 'report') setCheckTab('report');
+  /* 1.0.6：切到后台也能跑完——有原生保活就开前台服务。 */
+  keepAliveStart('正在检查，完成后通知').catch(function () { /* 忽略 */ });
   try {
     const mod = lawActive.value ? 'law' : 'narrative';
     if (mod === 'law') LOG.info('法律模式：按 chain-law/0.1 抽取', '提示词 ' + LAW_PROMPT.length + ' 字符');
+    setTask('sent');
     const ir = await extractWithAI(text, state.cfg, { mod: mod });
+    setTask('parse');
     state.ir = JSON.stringify(ir, null, 2);
     const res = runWith(ir, mod === 'law' ? 'AI 抽取（法律模式）' : 'AI 抽取');
     saveTexts();
     if (res.stats.nodes === 0) toast('抽取完成，但没抽到内容');
-    else if (state.cfg.review && res.conflicts.length) toast('内核结果已出，AI 正在复核');
+    else if (state.cfg.review && res.conflicts.length) toast('检查结果已出，AI 正在复核');
     else toast('抽取完成，已在本地判定');
+    /* 没有触发复核（或复核稍后由 startReview 接管）时，这里结束本轮等待。 */
+    if (!(res.stats.nodes > 0 && res.conflicts.length && state.cfg.review)) endTask();
   } catch (e) {
     failAi(e);
   } finally {
+    endTask();
     busy.value = false;
     state.checkRunning = false;
+    /* 复核已接管就等复核结束再停；没有复核才在这里停。 */
+    if (!hasPendingReview()) stopKeepAliveNow();
   }
 }
+
+/* 1.0.6：原文标注与结果同页显示（在 ReportView 里），这里不再单独渲染。 */
 
 function download() { if (state.update.result) openUpdateUrl(state.update.result.url); }
 function dismiss() { dismissUpdateBanner(); }
@@ -146,6 +195,13 @@ function go(id) { state.view = id; }
       <div class="summary-line">
         <span>{{ docLabel }}</span>
         <button type="button" class="gear" id="moreEntry" @click="go('more')"><Icon name="boxes" :size="14" /> 更多功能</button>
+      </div>
+
+      <div class="doctype-row">
+        <label class="lbl" for="docType">文档类型</label>
+        <select id="docType" v-model="state.doc.typeKey" @change="onDocType">
+          <option v-for="t in typeOptions" :key="t.value" :value="t.value">{{ t.label }}</option>
+        </select>
       </div>
 
       <div class="panel">

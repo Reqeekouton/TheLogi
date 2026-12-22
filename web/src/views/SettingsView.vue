@@ -7,7 +7,7 @@
  *   - 不在这里放「模块」开关（在 更多功能 → 模块）
  */
 import { ref } from 'vue';
-import { state, toast } from '../store.js';
+import { state, toast , nav } from '../store.js';
 import { CC } from '../kernel.js';
 import { PRESETS, maskKey, keyProblem, keyWarning } from '../lib/config.js';
 import { saveCfg, clearKey } from '../lib/cfgStore.js';
@@ -86,7 +86,7 @@ function openUpdate() {
   onCheckUpdate();
 }
 
-function go(id) { if (id === 'modules') { state.from = 'settings'; } state.view = id; }
+function go(id) { if (id === 'modules') { state.from = 'settings'; } nav(id); }
 </script>
 
 <template>
@@ -160,7 +160,7 @@ function go(id) { if (id === 'modules') { state.from = 'settings'; } state.view 
       <div class="sheet-card" role="dialog" aria-modal="true">
         <h2>关于</h2>
         <p class="sheet-text">链检 ChainCheck，长文前后逻辑与设定一致性检查工具。</p>
-        <p class="sheet-text">判定在本地内核完成，AI 只负责把正文整理成结构。</p>
+        <p class="sheet-text">判定在本地完成，AI 只负责把正文整理成结构。</p>
         <p class="sheet-text">当前版本 v{{ version }} · versionCode {{ versionCode }}</p>
         <div class="row"><button type="button" @click="aboutOpen = false">关闭</button></div>
       </div>

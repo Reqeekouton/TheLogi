@@ -84,9 +84,18 @@ export function extractWithAI(text, cfg, opts) {
     '\nmodel=' + cfg.model + ' · temperature=0' +
     '\nKey ' + maskKey(cfg.key) + ' · 模式 ' + mod +
     '\n原文 ' + text.length + ' 字 · 提示词 ' + sysPrompt.length + ' 字符 · 请求体 ' + payload.length + ' 字符');
-  LOG.info('本次请求的提示词（system）', sysPrompt);
-  LOG.info('本次请求的原文（user）', text);
+  /* 1.0.6：日志瘦身——提示词只记前 1200 字，原文只记开头 800 字；全文靠本地留档，
+   * 排查需要再看完整内容。原先把整份提示词和原文都写进日志，单条就能顶到上百 KB。 */
+  LOG.info('本次请求的提示词（system）',
+    sysPrompt.length > 1200 ? sysPrompt.slice(0, 1200) + '\n…（提示词共 ' + sysPrompt.length + ' 字符，节选）' : sysPrompt);
+  LOG.info('本次请求的原文（user）',
+    text.length > 800 ? text.slice(0, 800) + '\n…（原文共 ' + text.length + ' 字，节选）' : text);
 
+  if (state.task && state.task.active) {
+    state.task.phase = 'wait';
+    state.task.label = '等待模型回复（模型正在整理内容）…';
+    state.task.startedAt = Date.now();
+  }
   return withTimeout(fetch(cfg.baseUrl + '/chat/completions', {
     method: 'POST',
     signal: ctrl ? ctrl.signal : undefined,
@@ -102,8 +111,9 @@ export function extractWithAI(text, cfg, opts) {
         e.detail = t.slice(0, 4000);
         throw e;
       }
+      /* 1.0.6：响应只记前 2000 字（原先 8000），避免一次请求把日志撑爆。 */
       LOG.info('AI 响应 ' + head,
-        t.length > 8000 ? t.slice(0, 8000) + '\n…（原始响应共 ' + t.length + ' 字符，已截断）' : t);
+        t.length > 2000 ? t.slice(0, 2000) + '\n…（原始响应共 ' + t.length + ' 字符，已截断）' : t);
       let data;
       try { data = JSON.parse(t); } catch (err) {
         const e2 = new Error('接口返回的不是 JSON：\n' + t.slice(0, 300));
@@ -122,7 +132,8 @@ export function extractWithAI(text, cfg, opts) {
           (choice.finish_reason ? ' · finish_reason=' + choice.finish_reason : '') +
           ' · 耗时 ' + ms + 'ms');
       }
-      LOG.info('模型输出（content）', msg.content);
+      LOG.info('模型输出（content）',
+        msg.content.length > 2000 ? msg.content.slice(0, 2000) + '\n…（共 ' + msg.content.length + ' 字符，节选）' : msg.content);
       return msg.content;
     });
   }).then(function (content) {
@@ -136,7 +147,8 @@ export function extractWithAI(text, cfg, opts) {
       ' · 边 ' + (Array.isArray(ir.edges) ? ir.edges.length : 0) +
       ' · 规则 ' + (Array.isArray(ir.rules) ? ir.rules.length : 0) +
       '\n节点种类 ' + JSON.stringify(kinds) +
-      '\n' + JSON.stringify(ir, null, 2).slice(0, 30000));
+      '\n' + JSON.stringify(ir, null, 2).slice(0, 3000) +
+      (JSON.stringify(ir).length > 3000 ? '\n…（IR 共 ' + JSON.stringify(ir).length + ' 字符，已省略）' : ''));
     return ir;
   }).catch(function (e) {
     if (e && e.status) throw e;
@@ -147,6 +159,14 @@ export function extractWithAI(text, cfg, opts) {
       throw to;
     }
     const msg = String((e && e.message) || e);
+    /* 1.0.6：系统在后台掐断了请求（页面被冻结/回收时 fetch 被取消）。
+     * 和「发不出去」区分开，给用户明确的「被系统中断，可重试」提示。 */
+    if (/aborted|cancelled|canceled|interrupted/i.test(msg)) {
+      const ie = new Error('检查被系统中断了（切换到后台时页面被冻结）。请回到检查页重试一次。');
+      ie.detail = msg;
+      ie.interrupted = true;
+      throw ie;
+    }
     if (e instanceof TypeError ||
         /Failed to fetch|NetworkError|Unable to resolve host|Failed to connect|Connection refused|Network is unreachable|CLEARTEXT|net::ERR_/i.test(msg)) {
       const ne = new Error('请求没发出去。依次检查：\n' +

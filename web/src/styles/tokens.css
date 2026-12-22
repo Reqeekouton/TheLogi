@@ -33,6 +33,7 @@ html[data-theme="dark"] {
   --banner-line: #3c5a37;
   --banner-fg: #cfead3;
   --tabbar-bg: #1b1d24;
+  --hard-bg: #3a1d1d; --mid-bg: #33280f; --weak-bg: #1e2744;
   color-scheme: dark;
 }
 
@@ -66,5 +67,6 @@ html[data-theme="light"] {
   --banner-line: #b6d3aa;
   --banner-fg: #234a2c;
   --tabbar-bg: #fffdf6;
+  --hard-bg: #f9dedb; --mid-bg: #f5e8cf; --weak-bg: #e3e9f8;
   color-scheme: light;
 }

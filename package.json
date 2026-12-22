@@ -1,7 +1,7 @@
 {
   "name": "chaincheck",
-  "version": "1.0.51-alpha",
-  "versionCode": 16,
+  "version": "1.0.6-alpha",
+  "versionCode": 17,
   "private": true,
   "description": "长文设定一致性检测：AI 出中间语言，内核出判定",
   "main": "kernel/index.js",

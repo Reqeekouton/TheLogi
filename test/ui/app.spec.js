@@ -99,6 +99,10 @@ beforeEach(() => {
   try { LOG.clear(); LOG.flush(); } catch (e) { /* 忽略 */ }
   state.view = 'check';
   state.checkTab = 'input';
+  /* 1.0.6：测试里默认打开开发者模式（写进存储，boot 的 loadCfg 也会读它），
+   * 老的调试控件断言（#ir / #run / #samples）保持可用。 */
+  state.devMode = true;
+  try { localStorage.setItem('chaincheck.dev.v1', '1'); } catch (e) { /* 忽略 */ }
   state.text = '';
   state.ir = '';
   state.reportHtml = '';
@@ -201,10 +205,13 @@ describe('界面迁移到 Vue 后的功能', () => {
     for (const id of ['memStats', 'memExport', 'memImport', 'memClear', 'ir', 'run', 'samples', 'copy', 'clear']) {
       expect(w.find('.view-adv #' + id).exists()).toBe(true);
     }
-    for (const id of ['docName', 'workName', 'docType', 'baseDate']) {
+    for (const id of ['docName', 'workName', 'baseDate']) {
       expect(w.find('.view-adv #' + id).exists()).toBe(false);
       expect(w.find('.view-settings #' + id).exists()).toBe(false);
     }
+    /* 1.0.6：文档类型从高级设置移到检查页原文框上方。 */
+    expect(w.find('.view-adv #docType').exists()).toBe(false);
+    expect(w.find('.view-settings #docType').exists()).toBe(false);
     const edits = w.findAll('.view-adv button.ghost-btn');
     expect(edits.some((b) => b.text().includes('填写'))).toBe(true);
     await edits.find((b) => b.text().includes('填写')).trigger('click');
@@ -599,11 +606,10 @@ describe('界面迁移到 Vue 后的功能', () => {
     /* setValue 会触发 change → onDocChange 收起字段；先填文档名、作品，再单独展开文档类型。 */
     if (w.find('#docName').exists()) await w.find('#docName').setValue('第一章');
     if (w.find('#workName').exists()) await w.find('#workName').setValue('测试作品');
-    {
-      const selBtn = w.findAll('.view-adv button.ghost-btn').find((b) => b.text().includes('选择'));
-      if (selBtn) { await selBtn.trigger('click'); await nextTick(); }
-      if (w.find('#docType').exists()) await w.find('#docType').setValue('小说');
-    }
+    /* 1.0.6：文档类型在检查页。 */
+    await goView(w, 'check');
+    if (w.find('#docType').exists()) await w.find('#docType').setValue('小说');
+    await goView(w, 'advanced');
     await nextTick();
     const c = CASES[0];
     state.text = c.text;
@@ -822,13 +828,15 @@ describe('1.0.4 法律条款模块（界面）', () => {
     expect(state.modules.law).toBe(true);
   });
 
-  it('文档类型下拉有「法律条款」一项', async () => {
+  it('文档类型下拉在检查页，且模块开启时有「法律条款」一项', async () => {
     const w = mountApp();
-    await goView(w, 'advanced');
-    /* 字段默认收起：先点「选择」再出现下拉。 */
-    const btn = w.findAll('.view-adv button.ghost-btn').find((b) => b.text().includes('选择'));
-    await btn.trigger('click');
-    await nextTick();
+    await flush(10);
+    await goView(w, 'check');
+    expect(w.find('.view-check #docType').exists()).toBe(true);
+    /* 模块关闭时选项里没有法律条款。 */
+    expect(w.find('#docType').findAll('option').map((o) => o.element.value)).not.toContain('法律条款');
+    await toggleLawModule(w, true);
+    await goView(w, 'check');
     const opts = w.find('#docType').findAll('option').map((o) => o.element.value);
     expect(opts).toContain('法律条款');
     const labels = w.find('#docType').findAll('option').map((o) => o.text());
@@ -845,13 +853,9 @@ describe('1.0.4 法律条款模块（界面）', () => {
     expect(w.find('#lawSendNotice2').exists()).toBe(false);
 
     await toggleLawModule(w, true);
-    await goView(w, 'advanced');
-    const btn = w.findAll('.view-adv button.ghost-btn').find((b) => b.text().includes('选择'));
-    await btn.trigger('click');
-    await nextTick();
+    await goView(w, 'check');
     await w.find('#docType').setValue('法律条款');
     await nextTick();
-    await goView(w, 'check');
     const notice = w.find('#lawSendNotice2');
     expect(notice.exists()).toBe(true);
     expect(notice.text()).toContain('发送给你在设置里配置的 AI 服务商');
@@ -861,13 +865,9 @@ describe('1.0.4 法律条款模块（界面）', () => {
     const w = mountApp();
     await flush(10);
     await toggleLawModule(w, true);
-    await goView(w, 'advanced');
-    const btn = w.findAll('.view-adv button.ghost-btn').find((b) => b.text().includes('选择'));
-    await btn.trigger('click');
-    await nextTick();
+    await goView(w, 'check');
     await w.find('#docType').setValue('法律条款');
     await nextTick();
-    await goView(w, 'check');
     setCfg('https://api.deepseek.com', 'deepseek-flash', 'sk-test-not-a-real-key-0000', false);
     let captured = null;
     vi.stubGlobal('fetch', vi.fn((url, opts) => {
@@ -889,13 +889,9 @@ describe('1.0.4 法律条款模块（界面）', () => {
     const w = mountApp();
     await flush(10);
     await toggleLawModule(w, true);
-    await goView(w, 'advanced');
-    const btn = w.findAll('.view-adv button.ghost-btn').find((b) => b.text().includes('选择'));
-    await btn.trigger('click');
-    await nextTick();
+    await goView(w, 'check');
     await w.find('#docType').setValue('法律条款');
     await nextTick();
-    await goView(w, 'check');
     setCfg('https://api.deepseek.com', 'deepseek-flash', 'sk-test-not-a-real-key-0000', false);
     let captured = null;
     vi.stubGlobal('fetch', vi.fn((url, opts) => {
@@ -912,13 +908,10 @@ describe('1.0.4 法律条款模块（界面）', () => {
   it('普通叙事路径不变：模块关闭时仍用叙事提示词，即使文档类型选了法律条款', async () => {
     const w = mountApp();
     await flush(10);
-    await goView(w, 'advanced');
-    const btn = w.findAll('.view-adv button.ghost-btn').find((b) => b.text().includes('选择'));
-    await btn.trigger('click');
-    await nextTick();
-    await w.find('#docType').setValue('法律条款');
-    await nextTick();
     await goView(w, 'check');
+    /* 模块关闭时下拉里没有「法律条款」，直接设置状态模拟旧数据。 */
+    state.doc.typeKey = '法律条款';
+    await nextTick();
     setCfg('https://api.deepseek.com', 'deepseek-flash', 'sk-test-not-a-real-key-0000', false);
     let captured = null;
     vi.stubGlobal('fetch', vi.fn((url, opts) => {
@@ -936,13 +929,9 @@ describe('1.0.4 法律条款模块（界面）', () => {
     const w = mountApp();
     await flush(10);
     await toggleLawModule(w, true);
-    await goView(w, 'advanced');
-    let sel = w.findAll('.view-adv button.ghost-btn').find((b) => b.text().includes('选择'));
-    await sel.trigger('click');
-    await nextTick();
+    await goView(w, 'check');
     await w.find('#docType').setValue('法律条款');
     await nextTick();
-    await goView(w, 'check');
     await w.find('#text').setValue(LAW_TEXT);
     await goView(w, 'advanced');
     await w.find('#ir').setValue(JSON.stringify(lawConflictIR()));
@@ -982,7 +971,11 @@ describe('1.0.4 法律条款模块（界面）', () => {
     expect(why.find('summary').text()).toBe(LAW_WHY_TITLE);
     const body = why.text();
     expect(body).toContain(LAW_LOW_CONFIDENCE);
-    expect(body).toContain('plugin:law/crossref');
+    /* 1.0.6：检查器用中文检查方法名，不把 plugin:law/crossref 之类的 id 给用户看。 */
+    expect(body).toContain('检查方法');
+    expect(body).toContain('条款引用检查');
+    expect(body).not.toContain('plugin:law/');
+    expect(body).not.toContain('law:');
     expect(body).toContain('引用的条款编号在本文的条款编号里找不到');
     expect(body).toContain('原文依据');
     expect(body).toContain('关闭方式');
@@ -1042,13 +1035,9 @@ describe('1.0.4 法律条款模块（界面）', () => {
   it('法律模式下 1 级硬矛盾（内核内置规则）也有可展开说明，口径是「硬矛盾」，不套用低可信度口径', async () => {
     const w = mountApp();
     await flush(10);
-    await goView(w, 'advanced');
-    const oldBtn = w.findAll('.view-adv button.ghost-btn').find((b) => b.text().includes('选择'));
-    await oldBtn.trigger('click');
-    await nextTick();
+    await goView(w, 'check');
     await w.find('#docType').setValue('法律条款');
     await nextTick();
-    await goView(w, 'check');
     await w.find('#text').setValue(LAW_HARD_TEXT);
     await goView(w, 'advanced');
     await w.find('#ir').setValue(JSON.stringify(lawHardIR()));
@@ -1159,6 +1148,116 @@ describe('1.0.4 法律条款模块（界面）', () => {
     await w.find('#copyGroup').trigger('click');
     await flush(10);
     expect(writeText).toHaveBeenCalledWith('1138711118');
+  });
+
+
+  /* ---------- 1.0.6：四条改动（发版前验收用） ---------- */
+  it('1.0.6 进度条：点 AI 抽取后结果区出现阶段进度条，结束后消失', async () => {
+    const w = mountApp();
+    await flush(10);
+    state.view = 'check';
+    state.checkTab = 'input';
+    state.cfg = { baseUrl: 'https://api.deepseek.com', model: 'm', key: 'sk-test-not-a-real-key-0000', review: false };
+    let resolveFetch = null;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise((res) => { resolveFetch = res; })));
+    await w.find('#text').setValue(CASES[0].text);
+    await w.find('#ai').trigger('click');
+    await nextTick();
+    await nextTick();
+    expect(state.checkRunning).toBe(true);
+    expect(w.find('#workingBox').exists()).toBe(true);
+    expect(w.find('#workingBox').text()).toContain('%');
+    expect(w.find('#workingBox').text()).toContain('估算');
+    expect(w.find('#workingBox').findAll('.phase-list li').length).toBe(7);
+    /* 放行响应：结果出来，进度消失。 */
+    resolveFetch(fakeResponse({ choices: [{ message: { content: JSON.stringify(CASES[0].ir) } }] }));
+    await flush(80);
+    expect(state.checkRunning).toBe(false);
+    expect(w.find('#workingBox').exists()).toBe(false);
+    expect(state.task.active).toBe(false);
+  });
+
+  it('1.0.6 原文标注与结果同页：点带色行高亮卡片，点卡片「回到原文」定位标注行', async () => {
+    const w = mountApp();
+    await runCase(w, CASES[0]);
+    /* 结果页里直接有原文标注（不需要切 Tab） */
+    await goView(w, 'check');
+    state.checkTab = 'report';
+    await nextTick();
+    expect(w.find('#annotPanel').exists()).toBe(true);
+    const marked = w.findAll('#annotPanel .annot-line.lv1, #annotPanel .annot-line.lv2, #annotPanel .annot-line.lv3');
+    expect(marked.length).toBeGreaterThan(0);
+    expect(w.find('#annotPanel .legend').text()).toContain('硬矛盾');
+    /* 点带色行：留在结果页，不切 Tab */
+    await marked[0].trigger('click');
+    await nextTick();
+    expect(state.checkTab).toBe('report');
+    /* 卡片上有「回到原文」按钮 */
+    const card = w.find('#out .card');
+    expect(card.exists()).toBe(true);
+    const back = card.find('.back-line');
+    expect(back.text()).toContain('回到原文');
+    await back.trigger('click');
+    await nextTick();
+    expect(state.checkTab).toBe('report');
+  });
+
+  it('1.0.6 结果卡片默认可见区域不出现英文检查器 id', async () => {
+    const w = mountApp();
+    await flush(10);
+    await toggleLawModule(w, true);
+    await goView(w, 'check');
+    await w.find('#docType').setValue('法律条款');
+    await nextTick();
+    await w.find('#text').setValue(LAW_TEXT);
+    await goView(w, 'advanced');
+    await w.find('#ir').setValue(JSON.stringify(lawConflictIR()));
+    await w.find('#run').trigger('click');
+    await goView(w, 'check');
+    state.checkTab = 'report';
+    await flush(20);
+    const out = w.find('#out');
+    const visible = out.html().replace(/<details class="tech">[\s\S]*?<\/details>/g, '');
+    expect(visible).toContain('检查方法');
+    expect(visible).toContain('条款引用检查');
+    expect(visible).not.toContain('plugin:law/');
+    expect(visible).not.toContain('law:ref_missing');
+  });
+
+
+
+  it('1.0.6 返回手势：切换页面后 popstate 回到上一页', async () => {
+    const w = mountApp();
+    await flush(10);
+    state.view = 'check';
+    state.checkTab = 'input';
+    await nextTick();
+    /* 检查 → 更多功能（写历史） */
+    await w.find('#moreEntry').trigger('click');
+    await nextTick();
+    expect(state.view).toBe('more');
+    /* 模拟系统返回手势：浏览器 popstate，state 是「check」 */
+    const ev = new PopStateEvent('popstate', { state: { view: 'check', tab: 'input' } });
+    window.dispatchEvent(ev);
+    await nextTick();
+    expect(state.view).toBe('check');
+  });
+
+  it('1.0.6 日志：单条附加内容有上限，不会把整段原文/提示词无限写进日志', async () => {
+    LOG.info('t1', 'x'.repeat(9000));
+    const items = LOG.items();
+    const last = items[items.length - 1];
+    expect(last.extra.length).toBeLessThanOrEqual(6000 + 80);
+    expect(last.extra).toContain('已截断');
+  });
+
+  it('1.0.6 日志：浏览器模式日志留在 localStorage（小体量），不依赖原生', async () => {
+    LOG.info('t2', 'hello');
+    await flush(10);
+    const raw = localStorage.getItem('chaincheck.log.v1') || '[]';
+    expect(raw).toContain('t2');
+    expect(JSON.parse(raw).length).toBeLessThanOrEqual(600);
+    expect(LOG.isNativeStore()).toBe(false);
   });
 
 });

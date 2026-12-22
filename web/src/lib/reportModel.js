@@ -8,6 +8,7 @@
  */
 import { CC } from '../kernel.js';
 import { isLawConflict } from './lawText.js';
+import { humanizeText } from './techText.js';
 
 const EN_KEY = /^[a-z][a-z0-9_]{2,}$/i;
 
@@ -62,8 +63,8 @@ export function conflictModel(result, c, isHidden) {
     zone,
     lawType,
     title: safeText(c.title),
-    detail: safeText(c.detail),
-    suggestion: safeText(c.suggestion),
+    detail: humanizeText(safeText(c.detail)),
+    suggestion: humanizeText(safeText(c.suggestion)),
     evidence,
     ai,
     confidence: typeof c.confidence === 'number' ? c.confidence : null,
