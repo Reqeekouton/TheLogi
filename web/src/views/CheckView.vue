@@ -6,7 +6,7 @@
  * 作品与章节 / 时间基准 / 记忆 / 中间语言仍在高级设置。
  */
 import { ref, computed, watch } from 'vue';
-import { state, toast, LOG } from '../store.js';
+import { state, toast, LOG, nav } from '../store.js';
 import { LAW_PROMPT } from '../data.js';
 import { readFileAsText, isBinary } from '../lib/files.js';
 import { saveTexts, docChanged, getLastKernel, runWith, setTask, endTask } from '../lib/session.js';
@@ -38,7 +38,7 @@ const lawActive = computed(function () {
 /* 1.0.6：文档类型选择放在检查页；「法律条款」只在模块开启时可选项。 */
 const typeOptions = computed(function () {
   const list = DOC_TYPES.slice();
-  if (state.modules.law) list.push({ value: '法律条款', label: '法律条款（需启用模块）' });
+  if (state.modules.law) list.push({ value: '法律条款', label: '法律条款' });
   return list;
 });
 
@@ -67,6 +67,12 @@ const hint = computed(function () {
   return { warn: false, text: '抽取与复核会把原文发送到你配置的 AI 服务商；判定在本地完成。超过 6000 字建议分章。' };
 });
 
+/* 1.0.7：正常情况下只留一句短提示；过长 / 过短 / 法律模式才展开说话。 */
+const hintShort = computed(function () {
+  if (hint.value.warn || lawActive.value) return hint.value.text;
+  return '抽取与复核会把原文发送到 AI 服务商；判定在本地完成。';
+});
+
 /* 原文改过、当前结果对应的是旧原文 */
 const stale = computed(function () {
   const r = getLastKernel();
@@ -85,8 +91,7 @@ function setCheckTab(t) {
   const next = t === 'report' ? 'report' : 'input';
   if (next === state.checkTab) return;
   state.checkTab = next;
-  /* 1.0.6：子 Tab 切换也写历史，系统返回手势可以从「结果」回到「原文」。 */
-  try { history.pushState({ view: state.view, tab: next }, ''); } catch (e) { /* 忽略 */ }
+  /* 1.0.7：子 Tab 不再写浏览器历史；返回手势在 App.vue 的 back() 里处理（结果 → 原文）。 */
 }
 
 function pick() { if (fileInput.value) fileInput.value.click(); }
@@ -161,7 +166,7 @@ async function onAI() {
 
 function download() { if (state.update.result) openUpdateUrl(state.update.result.url); }
 function dismiss() { dismissUpdateBanner(); }
-function go(id) { state.view = id; }
+function go(id) { nav(id); }
 </script>
 
 <template>
@@ -192,12 +197,12 @@ function go(id) { state.view = id; }
     </div>
 
     <div v-show="state.checkTab === 'input'">
-      <div class="summary-line">
-        <span>{{ docLabel }}</span>
-        <button type="button" class="gear" id="moreEntry" @click="go('more')"><Icon name="boxes" :size="14" /> 更多功能</button>
+      <div class="meta-line">
+        <span class="doc-name" :class="{ empty: docLabel === '未命名' }">{{ docLabel }}</span>
+        <button type="button" class="more-btn" id="moreEntry" @click="go('more')"><Icon name="boxes" :size="14" /> 更多功能</button>
       </div>
 
-      <div class="doctype-row">
+      <div class="doctype">
         <label class="lbl" for="docType">文档类型</label>
         <select id="docType" v-model="state.doc.typeKey" @change="onDocType">
           <option v-for="t in typeOptions" :key="t.value" :value="t.value">{{ t.label }}</option>
@@ -205,37 +210,39 @@ function go(id) { state.view = id; }
       </div>
 
       <div class="panel">
-        <label><b>原文</b></label>
-        <div class="filerow">
-          <span class="count">{{ len }} 字</span>
-          <button type="button" id="pickFile" @click="pick">选择文件</button>
-          <input
-            id="file"
-            ref="fileInput"
-            type="file"
-            hidden
-            accept=".txt,.md,.markdown,text/plain,text/markdown"
-            @change="onFile"
-          >
+        <div class="panel-head">
+          <span class="ph-title">原文</span>
+          <button type="button" class="pick-btn" id="pickFile" @click="pick">选择文件</button>
         </div>
+        <input
+          id="file"
+          ref="fileInput"
+          type="file"
+          hidden
+          accept=".txt,.md,.markdown,text/plain,text/markdown"
+          @change="onFile"
+        >
         <textarea
           id="text"
           v-model="state.text"
-          placeholder="贴进要检查的章节，或点上方选择文件（.txt / .md）"
+          placeholder="贴进要检查的章节，或点上方选择文件"
           @input="saveTexts"
         ></textarea>
-        <p class="hint">支持 .txt / .md / .markdown。选择器里看不到 .md 时，在文件管理器里把它改名成 .txt 即可。</p>
+        <p class="tip">支持 .txt / .md / .markdown。选择器里看不到 .md 时，在文件管理器里把它改名成 .txt 即可。</p>
 
         <div v-if="fileMsg" :class="fileMsg.type === 'err' ? 'err' : 'notice'" :id="fileMsg.type === 'err' ? 'fileErr' : 'fileNotice'">{{ fileMsg.text }}</div>
 
-        <button type="button" id="ai" class="primary wide" :disabled="busy" @click="onAI">
-          {{ busy ? 'AI 抽取中…' : 'AI 抽取并检查' }}
-        </button>
-        <p class="hint" :class="{ warn: hint.warn }">{{ hint.text }}</p>
+        <div class="submit-row">
+          <button type="button" id="ai" class="primary" :disabled="busy" @click="onAI">
+            {{ busy ? 'AI 抽取中…' : 'AI 抽取并检查' }}
+          </button>
+          <span class="count">{{ len }} 字</span>
+        </div>
+        <p class="tip" :class="{ warn: hint.warn }">{{ hintShort }}</p>
       </div>
 
-      <div v-if="stale && state.checkTab === 'input'" class="notice" id="staleNotice">
-        原文已修改，上次结果可能已过期。
+      <div v-if="stale && state.checkTab === 'input'" class="notice stale-line" id="staleNotice">
+        <span>原文已修改，上次结果可能已过期。</span>
         <button type="button" class="ghost-btn" id="rerun" @click="onAI">重新检查</button>
       </div>
 

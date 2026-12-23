@@ -24,26 +24,36 @@ public class MainActivity extends BridgeActivity {
     }
 
     /*
-     * 1.0.6：系统返回手势 / 返回键先交给页面里自己的历史（App.vue 的 popstate 会回上一页）。
-     * 页面历史已经到顶（canGoBack=false）时再交给系统默认（退出）。
-     * 这也覆盖 Android 13+ 的预测返回手势（OnBackPressedCallback 是官方推荐入口）。
+     * 1.0.7：系统返回手势 / 返回键统一交给页面自己的返回栈（App.vue 的 window.__chainBack）：
+     * 关弹层 → 退二级页 → 检查「结果」回「原文」→ 最外层再结束应用。
+     * 不再依赖 WebView 的网页历史（canGoBack/goBack），行为像原生 App。
+     * 使用 OnBackPressedCallback 以覆盖 Android 13+ 的返回手势。
      */
     private void installBackHandler() {
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                WebView w = null;
+                final WebView w;
                 try {
-                    if (bridge != null) w = bridge.getWebView();
-                } catch (Exception ignored) {
-                    // 拿不到 WebView 就走默认
-                }
-                if (w != null && w.canGoBack()) {
-                    w.goBack();
+                    w = (bridge != null) ? bridge.getWebView() : null;
+                } catch (Exception e) {
+                    finish();
                     return;
                 }
-                /* 页面没有历史可退：退出 App（等同系统默认返回）。 */
-                finish();
+                if (w == null) { finish(); return; }
+                /* 1.0.7：返回全部交给页面自己的返回栈（App.vue 的 window.__chainBack）。
+                 * 返回 1 = 已处理（关弹层或退一级页面）；0 = 已经在最外层，直接退出应用。
+                 * 不再走 WebView 的 canGoBack/goBack —— 那是浏览器网页的返回方式。 */
+                w.evaluateJavascript(
+                        "(function(){try{return (window.__chainBack&&window.__chainBack())?1:0}catch(e){return 0}})()",
+                        new android.webkit.ValueCallback<String>() {
+                            @Override
+                            public void onReceiveValue(String value) {
+                                final boolean consumed = "1".equals(value) || "\"1\"".equals(value);
+                                if (consumed) return;
+                                finish();
+                            }
+                        });
             }
         });
     }

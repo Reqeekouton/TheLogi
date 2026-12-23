@@ -6,7 +6,7 @@
  */
 import { computed, ref, onMounted, onBeforeUnmount, watch, nextTick } from 'vue';
 import { state } from '../store.js';
-import { annotate, getLastKernel, tickTaskProgress, TASK_LABELS } from '../lib/session.js';
+import { annotate, getLastKernel, tickTaskProgress, taskElapsedSec, TASK_LABELS } from '../lib/session.js';
 import { reportModel } from '../lib/reportModel.js';
 import {
   LAW_DISCLAIMER, LAW_LOW_CONFIDENCE, LAW_HARD_RULE_TEXT, LAW_WHY_TITLE,
@@ -128,7 +128,7 @@ const taskEstimate = computed(function () {
   taskTick.value; /* 订阅计时器，让文字每秒刷新。 */
   const t = state.task || {};
   if (!t.active) return '';
-  const sec = Math.max(0, Math.round((Date.now() - (t.startedAt || Date.now())) / 1000));
+  const sec = taskElapsedSec(Date.now());
   if (t.phase === 'wait') {
     return sec > 60 ? '比预计慢，但仍在等… · 已等待 ' + sec + ' 秒' : '预计 20–60 秒 · 已等待 ' + sec + ' 秒';
   }
@@ -190,7 +190,7 @@ onBeforeUnmount(function () { if (taskTimer) clearInterval(taskTimer); });
     <div v-else id="out" class="out">
       <p v-if="model.law" class="note law-disclaimer" id="lawDisclaimer">{{ LAW_DISCLAIMER }}</p>
       <p v-if="model.dropped.length" class="note">
-        {{ model.dropped.length }} 个片段因为引文在原文里找不到而被拒收（防 AI 编造）。
+        {{ model.dropped.length }} 个片段因为引文在原文里找不到而被拒收。
       </p>
 
 
@@ -290,7 +290,7 @@ onBeforeUnmount(function () { if (taskTimer) clearInterval(taskTimer); });
       </template>
 
       <details v-if="model.hiddenCount" class="zone-hidden">
-        <summary>{{ ZONE_LABEL.hidden.label }}（{{ model.hiddenCount }} 处）</summary>
+        <summary>{{ ZONE_LABEL.hidden.label }} · {{ model.hiddenCount }} 处</summary>
         <p class="note">{{ ZONE_LABEL.hidden.hint }}</p>
         <article
           v-for="c in model.hidden"
@@ -333,7 +333,7 @@ onBeforeUnmount(function () { if (taskTimer) clearInterval(taskTimer); });
 
     <!-- 1.0.6：原文标注跟结果同页显示（不再单独折叠/换 Tab）；点带色行跳到对应卡片 -->
     <div v-if="model && model.total" class="panel annot-panel" id="annotPanel">
-      <label><b>原文标注</b> <span class="mini">（点带色行看详细报告）</span></label>
+      <label><b>原文标注</b> <span class="mini">点带色行看详细报告</span></label>
       <AnnotatedText :model="model" @jump-card="jumpToCardFromAnnot" />
     </div>
   </section>

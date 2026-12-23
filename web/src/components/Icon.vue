@@ -9,6 +9,7 @@ import {
   ArrowLeft, PackagePlus, FolderOpen, Copy, Trash2, Download, Upload, RefreshCw,
   Plus, X, Check, Info, TriangleAlert, CircleAlert, CircleCheck, ClipboardList, FlaskConical,
   FileText, Clock, Search, BookOpen, Brain, Wrench, ExternalLink,
+  Users, MessageCircle, UserRound, Globe, Link2,
 } from '@lucide/vue';
 
 const MAP = {
@@ -43,6 +44,11 @@ const MAP = {
   brain: Brain,
   wrench: Wrench,
   'external-link': ExternalLink,
+  users: Users,
+  'message-circle': MessageCircle,
+  'user-round': UserRound,
+  globe: Globe,
+  link: Link2,
 };
 
 defineProps({

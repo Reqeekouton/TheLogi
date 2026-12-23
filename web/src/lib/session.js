@@ -47,6 +47,10 @@ export function setTask(phase, label) {
   state.task.active = true;
   state.task.phase = phase;
   state.task.label = label || TASK_LABELS[phase] || '';
+  /* 1.0.6：整次检查的耗时只从开始的那一刻算起，切阶段不再重置。 */
+  if (phase === 'prepare' || !state.task.startedAt) state.task.startedAt = Date.now();
+  /* 进度爬升按「当前阶段里经过的时间」算，否则复核阶段会直接用整次耗时。 */
+  state.task.phaseStartedAt = Date.now();
   state.task.percent = phasePercent(phase);
 }
 
@@ -72,19 +76,41 @@ export function phasePercent(phase) {
 /*
  * 等待期间按时间把 wait / review 的进度往上爬（封顶 60% / 95%）。
  * 由 ReportView 的定时器调用；不是真实进度，只让用户知道在动。
+ * 1.0.6 修正：耗时从整次检查开始（startedAt）算，并且对「休眠/挂起」的时间做上限，
+ * 避免回到前台后秒数/百分比突然跳到一个很大的值。
  */
+const MAX_WAIT_SEC = 180;
+
+export function taskElapsedSec(now) {
+  const t = state.task;
+  if (!t.active) return 0;
+  const n = typeof now === 'number' ? now : Date.now();
+  const start = t.startedAt || n;
+  const diff = (n - start) / 1000;
+  if (!(diff > 0)) return 0;
+  /* 只认 0..MAX_WAIT_SEC 秒，睡过去的时间不算。 */
+  return Math.min(MAX_WAIT_SEC, Math.round(diff));
+}
+
+/* 当前阶段里经过的秒数（同样封顶，防休眠跳变）。 */
+function phaseElapsedSec(now) {
+  const t = state.task;
+  const n = typeof now === 'number' ? now : Date.now();
+  const start = t.phaseStartedAt || t.startedAt || n;
+  const diff = (n - start) / 1000;
+  if (!(diff > 0)) return 0;
+  return Math.min(MAX_WAIT_SEC, Math.round(diff));
+}
+
 export function tickTaskProgress(now) {
   const t = state.task;
   if (!t.active) return t.percent;
-  const elapsed = Math.max(0, (now || Date.now()) - (t.startedAt || now || Date.now()));
+  const elapsed = phaseElapsedSec(now);
   if (t.phase === 'wait') {
-    const span = 60000;
-    const base = 10;
-    const est = Math.min(60, base + (elapsed / span) * 50);
+    const est = Math.min(60, 10 + (elapsed / 60) * 50);
     t.percent = Math.max(t.percent, Math.round(est));
   } else if (t.phase === 'review') {
-    const span = 30000;
-    const est = Math.min(95, 85 + (elapsed / span) * 10);
+    const est = Math.min(95, 85 + (elapsed / 30) * 10);
     t.percent = Math.max(t.percent, Math.round(est));
   }
   return t.percent;
@@ -310,6 +336,7 @@ export function runWith(ir, source) {
   /* 法律模式：IR 写的是 chain-law/0.1 时，跑 CC.run 前确认方言与包已就位。 */
   const law = isLawResult(ir);
   if (law && !ensureLawReady()) {
+    endTask();
     const e = new Error('法律条款模块还没装载好（缺少 chain-law/0.1 方言或 law 扩展包），请重新打开应用再试。');
     e.code = 'LAW_NOT_READY';
     throw e;
@@ -332,6 +359,9 @@ export function runWith(ir, source) {
   if (res.stats.nodes > 0 && res.conflicts.length && reviewEnabled()) {
     startReview(res, text);
   }
+  /* 1.0.6：手动 IR（或没有真的启动复核）时，判定完就结束进度，
+   * 否则进度条会一直显示、秒数越涨越大。startReview 成功时会把 reviewAlive 置 true。 */
+  if (!reviewAlive) endTask();
   return res;
 }
 
@@ -453,11 +483,26 @@ export function clearMemory() {
 
 /* ---------- 原文与 IR ---------- */
 
-export function saveTexts() {
+/* 1.0.7：输入防抖保存——每按键都写 localStorage 在大文本上会卡。
+ * 默认 300ms 合并一次；切后台 / 隐藏前用 flushTexts() 立即落盘。 */
+let _saveTimer = 0;
+export function saveTextsNow() {
   try {
     localStorage.setItem(TEXT_KEY, state.text);
     localStorage.setItem(IR_KEY, state.ir);
   } catch (e) { /* 隐私模式下忽略 */ }
+}
+export function saveTexts() {
+  if (_saveTimer) clearTimeout(_saveTimer);
+  _saveTimer = setTimeout(function () {
+    _saveTimer = 0;
+    saveTextsNow();
+  }, 300);
+}
+/* 立即把未落盘的文本写进 localStorage（切换页面 / 进后台 / 关闭前）。 */
+export function flushTexts() {
+  if (_saveTimer) { clearTimeout(_saveTimer); _saveTimer = 0; }
+  saveTextsNow();
 }
 
 export function restoreTexts() {
@@ -475,7 +520,7 @@ export function clearAll() {
   state.reportHtml = '';
   state.reportView = null;
   state.lastMod = 'narrative';
-  saveTexts();
+  flushTexts();
 }
 
 export function loadSample(id) {

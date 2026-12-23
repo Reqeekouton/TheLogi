@@ -36,6 +36,7 @@ export const state = reactive({
     label: '',
     percent: 0,
     startedAt: 0,
+    phaseStartedAt: 0,
   },
   /* 当前结果对应的原文；原文改动后用来提示“结果可能过期”。 */
   textForResult: '',
@@ -61,6 +62,9 @@ export const state = reactive({
     showBanner: false,
     showDialog: false,
     manifestUrl: '',
+    /* 1.0.7：自动检查频率（'1'/'3'/'7'/'30'/'never'）与发现更新时是否弹窗。 */
+    freq: '1',
+    notify: true,
   },
   toast: { msg: '', show: false },
 });
@@ -68,11 +72,15 @@ export const state = reactive({
 let toastTimer = 0;
 
 /* 1.0.6：所有页面切换走这里——写浏览器历史，系统返回手势/返回键能回到上一页。 */
+/* 1.0.7：页面跳转统一走 App 的返回栈（App.vue 里 provide 的 pushView），
+ * 不再写浏览器 history（Tab 切换不产生历史记录，二级页压栈、返回逐级退）。 */
+let _pushView = null;
+export function bindPushView(fn) { _pushView = fn; }
 export function nav(view) {
   if (!view) return;
+  if (_pushView) { _pushView(view); return; }
   state.view = view;
   try { localStorage.setItem('chaincheck.tab.v1', view); } catch (e) { /* 忽略 */ }
-  try { history.pushState({ view: view, tab: state.checkTab }, ''); } catch (e) { /* 忽略 */ }
 }
 
 export function toast(msg) {

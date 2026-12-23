@@ -11,31 +11,28 @@ body {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  padding: max(12px, env(safe-area-inset-top)) 12px 0;
+  padding: max(12px, env(safe-area-inset-top)) 14px 0;
 }
-.app-header { display: flex; align-items: baseline; gap: 8px; margin: 4px 2px 12px; }
-.app-header h1 { font-size: 20px; margin: 0; letter-spacing: .5px; }
-.app-header .tag { font-size: 12px; color: var(--dim); border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; }
-.app-header .ver { margin-left: auto; font-size: 11px; color: var(--dim); }
 
 .views { flex: 1 1 auto; min-height: 0; padding-bottom: 76px; }
 .view { padding-bottom: 8px; }
 
-.panel, details.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin-bottom: 12px; }
+.panel, details.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 14px; margin-bottom: 12px; }
 details.panel > summary { font-size: 14px; font-weight: 600; cursor: pointer; list-style: none; margin: -2px 0; position: relative; padding-right: 22px; }
 details.panel > summary::-webkit-details-marker { display: none; }
 details.panel > summary::after { content: ""; position: absolute; right: 2px; top: 50%; width: 16px; height: 16px; margin-top: -8px; background: no-repeat center/16px 16px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239a9daa' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E"); transition: transform .15s; }
 details.panel[open] > summary::after { transform: rotate(90deg); }
 details.panel > summary + * { margin-top: 12px; }
 
-label { display: block; font-size: 13px; color: var(--dim); margin: 2px 0 6px; }
+label { display: block; font-size: 12px; color: var(--dim); margin: 2px 0 5px 2px; }
 label b { color: var(--fg); font-weight: 600; font-size: 13px; }
 
 textarea, input[type=text], input[type=url], input[type=password], select {
   width: 100%; background: var(--panel-2); color: var(--fg); border: 1px solid var(--line);
   border-radius: 10px; padding: 10px; font: 14px/1.5 inherit; margin-bottom: 10px;
+  min-height: 44px;
 }
-textarea { font: 15px/1.6 ui-monospace, "SF Mono", Menlo, monospace; resize: vertical; }
+textarea { font: 14px/1.7 ui-monospace, "SF Mono", Menlo, monospace; resize: none; }
 textarea:focus, input:focus, select:focus { outline: none; border-color: var(--focus-line); }
 #text { min-height: 190px; font-size: 15px; }
 #ir { min-height: 150px; }
@@ -47,8 +44,8 @@ textarea:focus, input:focus, select:focus { outline: none; border-color: var(--f
 
 .row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 button, select {
-  font: 15px/1 inherit; color: var(--fg); background: var(--panel-2);
-  border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; flex: 1 1 auto; min-height: 46px;
+  font: 14px/1 inherit; color: var(--fg); background: var(--panel-2);
+  border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; flex: 1 1 auto; min-height: 44px;
 }
 button { min-width: 0; }
 button.primary { background: var(--primary-bg); color: var(--primary-fg); font-weight: 700; border-color: transparent; }
@@ -68,7 +65,7 @@ button.wide { flex: 1 1 100%; }
   box-shadow: 0 -4px 18px rgba(0, 0, 0, .12);
 }
 .tabbar button {
-  flex: 1 1 0; min-width: 0; min-height: 56px; padding: 6px 0;
+  flex: 1 1 0; min-width: 0; min-height: 50px; padding: 6px 0 4px;
   border: 0; border-radius: 0; background: transparent; color: var(--dim);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
   font-size: 12px;
@@ -88,9 +85,9 @@ button.wide { flex: 1 1 100%; }
 .seg button { flex: 1 1 0; }
 .seg button.active { background: var(--primary-bg); color: var(--primary-fg); font-weight: 700; border-color: transparent; }
 
-/* ---------- 检查页内的「原文 / 结果」子 Tab ---------- */
-.subtabs { display: flex; gap: 8px; margin: 0 0 12px; }
-.subtabs button { flex: 1 1 0; min-height: 42px; padding: 10px 12px; font-size: 14px; }
+/* ---------- 检查页内的「原文 / 结果」子 Tab（1.0.7 分段控件） ---------- */
+.subtabs { display: flex; gap: 4px; padding: 4px; margin: 0 0 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+.subtabs button { flex: 1 1 0; min-height: 40px; padding: 8px 10px; font-size: 14px; border: 0; border-radius: 9px; background: transparent; color: var(--dim); font-weight: 500; }
 .subtabs button.active { background: var(--primary-bg); color: var(--primary-fg); font-weight: 700; border-color: transparent; }
 
 /* ---------- 报告 ---------- */
@@ -267,7 +264,7 @@ footer { text-align: center; color: var(--dim); font-size: 11px; margin-top: 18p
 button.switch { flex: none; width: 46px; height: 26px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); position: relative; cursor: pointer; display: inline-block; margin: 0; padding: 0; min-height: 0; }
 .switch.on { background: var(--ok); border-color: var(--ok); }
 .switch i { position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--fg); display: block; }
-label.switch { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--fg); margin: 4px 0 10px; }
+label.switch { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--fg); margin: 4px 0 10px; position: relative; }
 label.switch input[type=checkbox] { width: 18px; height: 18px; flex: none; }
 .switch.on i { left: auto; right: 2px; }
 
@@ -284,6 +281,7 @@ details.group .body > * { margin-bottom: 8px; }
 
 /* 页面里的次要按钮（填写/收起/修改） */
 button.ghost-btn { flex: 0 0 auto; min-height: 32px; padding: 3px 9px; font-size: 12px; line-height: 1.2; color: var(--dim); background: transparent; white-space: nowrap; }
+#clearKey { margin-left: auto; }
 .row > input { flex: 1 1 auto; min-width: 0; }
 .row > select { flex: 1 1 auto; min-width: 0; }
 .view-settings .panel h3 { font-size: 13px; margin: 0 0 8px; color: var(--fg-2); }
@@ -310,3 +308,265 @@ pre.log, pre.help { white-space: pre-wrap; word-break: break-word; overflow-wrap
 .chat-no { font-size: 17px; font-weight: 700; letter-spacing: .5px; font-variant-numeric: tabular-nums; font-family: ui-monospace, Menlo, monospace; color: var(--fg); }
 .chat-copy { flex: 0 0 auto; min-height: 36px; padding: 6px 12px; font-size: 12.5px; border-radius: 999px; background: var(--primary-bg); color: var(--primary-fg); border-color: transparent; font-weight: 600; }
 .chat-hint { margin: 8px 0 0; font-size: 11.5px; color: var(--dim); line-height: 1.5; }
+
+/* ============================================================
+ * 1.0.7 排版 / 交互优化
+ * ============================================================ */
+
+/* 检查页：文档名 + 更多功能 一行对齐 */
+.meta-line { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; min-height: 34px; }
+.meta-line .doc-name { flex: 1 1 auto; min-width: 0; font-size: 13px; font-weight: 600; color: var(--fg-2);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meta-line .doc-name.empty { color: var(--dim); font-weight: 400; }
+.meta-line .more-btn { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px;
+  min-height: 34px; padding: 5px 12px; font-size: 12.5px; color: var(--fg-2);
+  background: transparent; border: 1px solid var(--line); border-radius: 999px; }
+
+/* 检查页：文档类型单独一行 */
+.doctype { margin: 0 0 12px; }
+.doctype .lbl { display: block; font-size: 12px; color: var(--dim); margin: 0 0 5px 2px; }
+.doctype select { width: 100%; }
+
+/* 卡片标题行 + 选择文件 */
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 10px; }
+.panel-head .ph-title { font-size: 14px; font-weight: 700; color: var(--fg); }
+.pick-btn { flex: 0 0 auto; min-height: 32px; padding: 6px 11px; font-size: 12px; border-radius: 9px;
+  background: transparent; border: 1px solid var(--line); color: var(--dim); }
+#text { font-size: 14px; line-height: 1.75; border-radius: 12px; padding: 12px; resize: none; min-height: 180px; }
+.tip { font-size: 12px; color: var(--dim); line-height: 1.55; margin: 8px 2px 0; }
+.tip.warn { color: var(--mid); }
+.submit-row { display: flex; align-items: center; gap: 10px; margin: 12px 0 0; }
+.submit-row #ai { flex: 1 1 auto; }
+.submit-row .count { flex: 0 0 auto; margin-left: 0; }
+.stale-line { display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 12px; font-size: 12.5px; }
+.stale-line > span { flex: 1 1 auto; }
+.stale-line button { flex: 0 0 auto; min-height: 32px; padding: 5px 11px; font-size: 12px; border-radius: 8px; }
+
+/* 页头小副标题 */
+.page-hd-sub { margin-left: auto; font-size: 11.5px; color: var(--dim); }
+
+/* 卡片内的小节标题 */
+.section-hd { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
+.section-hd h3 { margin: 0; font-size: 14px; font-weight: 700; color: var(--fg); }
+.section-lead { margin: 0 0 10px; }
+.field-tip { margin: -6px 0 10px; }
+.hint-btn { flex: 0 0 auto; margin-left: auto; min-height: 28px; padding: 3px 9px; font-size: 11.5px;
+  color: var(--dim); background: transparent; border: 1px dashed var(--line); border-radius: 999px; }
+
+
+/* 关于弹层 */
+.about-card { text-align: center; }
+.about-card .sheet-text { margin: 0 0 4px; }
+.about-name { font-size: 15px; font-weight: 700; margin-bottom: 6px; }
+.about-tag { display: inline-block; font-size: 11px; color: var(--dim); border: 1px solid var(--line);
+  border-radius: 999px; padding: 1px 9px; margin-bottom: 8px; }
+.about-links { display: flex; gap: 8px; margin: 8px 0; }
+.about-link { flex: 1 1 auto; min-height: 38px; padding: 8px 10px; font-size: 13px; border-radius: 10px; }
+.about-help { background: var(--panel-2); border-radius: 12px; padding: 10px 12px; margin: 0 0 10px; font-size: 12.5px; line-height: 1.65; color: var(--fg-2); max-height: 40vh; overflow: auto; }
+.about-help p { margin: 0 0 6px; }
+.about-help p:last-child { margin-bottom: 0; }
+.about-help b { color: var(--fg); }
+
+/* 更新弹层里的设置行 */
+.upd-form { background: var(--panel-2); border-radius: 12px; padding: 10px 12px; margin: 0 0 10px; }
+.upd-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+.upd-label { flex: 1 1 auto; font-size: 13px; color: var(--fg-2); }
+.upd-row select { flex: 0 0 auto; width: auto; min-width: 120px; margin: 0; min-height: 36px; padding: 6px 10px; font-size: 12.5px; }
+.upd-row .switch { margin: 0; flex: 0 0 auto; }
+.upd-row .switch i { display: block; }
+.upd-tip { margin: 4px 0 0; }
+
+/* ============================================================
+ * 1.0.7 底部导航：检查 / ＋ / 设置
+ * ============================================================ */
+.tabbar { align-items: flex-end; }
+.tabbar button { min-height: 52px; }
+.tabbar button.active { color: var(--fg); font-weight: 700; }
+/* 加号固定在导航栏正中间：左右各留 44px，不受两个 Tab 宽度影响 */
+.tabbar .tab-fab {
+  position: absolute; left: 50%; bottom: calc(4px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  flex: none; min-width: 0; min-height: 68px; width: 68px; height: 68px; margin: 0;
+  padding: 0; border: 0; border-radius: 50%; background: transparent;
+  display: flex; align-items: center; justify-content: center;
+}
+/* 两侧 Tab 各占一半，并避让中间 68px */
+.tabbar > button:not(.tab-fab) { flex: 1 1 0; padding-left: 0; padding-right: 0; }
+.tabbar > button:not(.tab-fab):first-child { padding-right: 34px; }
+.tabbar > button:not(.tab-fab):last-of-type { padding-left: 34px; }
+.tabbar .tab-fab .fab-plus {
+  width: 56px; height: 56px; border-radius: 50%; background: var(--primary-bg); color: var(--primary-fg);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 30px; line-height: 1; font-weight: 400;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .28), 0 0 0 5px var(--tabbar-bg);
+  transform: translateY(-6px); transition: transform .12s, box-shadow .12s;
+}
+.tabbar .tab-fab:active .fab-plus { transform: translateY(-4px) scale(.96); }
+/* 已经在检查 Tab（首页）时：加号回到平面，不高亮、不凸起 */
+.tabbar.on-check .tab-fab .fab-plus {
+  background: var(--panel-2); color: var(--dim); box-shadow: none; transform: translateY(0);
+  border: 1px solid var(--line);
+}
+
+/* ============================================================
+ * 1.0.7 设置页内的「反馈与日志」面板
+ * ============================================================ */
+.feedback-body { padding: 0 0 12px; }
+.feedback-body .panel { background: var(--panel-2); margin: 0 0 10px; padding: 12px; }
+.feedback-body .panel:last-child { margin-bottom: 0; }
+.feedback-body .view-log { padding: 0; }
+
+/* ============================================================
+ * 1.0.7 设置页：硬朗分组列表
+ * ============================================================ */
+.view-settings .page-hd { margin: 2px 2px 14px; }
+.view-settings .page-hd h2 { font-size: 18px; letter-spacing: .5px; }
+
+.settings-group { margin: 0 0 18px; }
+.settings-group-label { font-size: 11px; letter-spacing: 1.2px; color: var(--dim); font-weight: 700; margin: 0 2px 8px; }
+.settings-group-label::after { content: ""; display: block; height: 1px; background: var(--line); margin-top: 6px; }
+
+/* 输入行 */
+.settings-group .field-grid { display: block; }
+.settings-group label { display: block; font-size: 12px; color: var(--dim); margin: 0 2px 4px; }
+.settings-group input[type=text], .settings-group input[type=url], .settings-group input[type=password],
+.settings-group select { border-radius: 6px; background: var(--panel); margin-bottom: 12px; }
+.settings-group .field-note { font-size: 11.5px; color: var(--dim); margin: -4px 2px 12px; line-height: 1.5; }
+.settings-group .field-note.bad { color: var(--hard); }
+.settings-group .field-note.warn { color: var(--mid); }
+
+.settings-group .switch-row { display: flex; align-items: flex-start; gap: 10px; font-size: 13px; color: var(--fg);
+  margin: 2px 0 12px; padding: 10px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.settings-group .switch-row input { width: 18px; height: 18px; flex: none; margin: 2px 0 0; }
+.settings-group .switch-row span { flex: 1; line-height: 1.45; }
+.settings-group .switch-row em { display: block; font-style: normal; font-size: 11px; color: var(--dim); margin-top: 2px; }
+
+.settings-actions { display: flex; gap: 8px; align-items: stretch; margin: 2px 0 0; }
+.settings-actions button { flex: 1 1 0; min-width: 0; min-height: 42px; padding: 10px 6px; font-size: 13px;
+  border-radius: 6px; line-height: 1.2; white-space: nowrap; }
+.settings-actions #clearKey { color: var(--hard); border-color: var(--hard); background: transparent; font-weight: 600; }
+.settings-actions #clearKey:active { background: var(--hard-bg); }
+
+/* 列表入口 */
+.settings-row { display: flex; align-items: center; gap: 10px; padding: 13px 2px; cursor: pointer;
+  border-bottom: 1px solid var(--line); }
+.settings-row:last-of-type { border-bottom: 0; }
+.settings-row .icon { color: var(--dim); flex: none; }
+.settings-row-txt { flex: 1 1 auto; min-width: 0; }
+.settings-row-txt b { display: block; font-size: 14px; font-weight: 600; color: var(--fg); line-height: 1.35; }
+.settings-row-txt span { display: block; font-size: 11.5px; color: var(--dim); line-height: 1.45; margin-top: 1px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.settings-row .icon:last-child { color: var(--muted); }
+.settings-expand {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+  margin: 2px -2px 12px; padding: 12px 12px 10px;
+}
+.settings-expand .panel { background: transparent; border: 0; border-radius: 0; margin: 0; padding: 0; }
+.settings-expand .view-log { padding: 0; }
+.settings-expand .panel > summary { display: none; }
+.settings-expand .panel > * { margin-bottom: 8px; }
+.settings-expand .panel > *:last-child { margin-bottom: 0; }
+.settings-expand #logFile { width: 100%; min-height: 42px; margin: 0 0 8px; font-size: 13px; border-radius: 6px; }
+.settings-expand .log-minor { display: flex; align-items: center; gap: 8px; }
+.settings-expand .log-minor button { flex: 1 1 0; min-height: 40px; font-size: 13px; border-radius: 6px;
+  border: 1px solid var(--line); background: transparent; color: var(--fg-2); }
+.settings-expand .chat-card { display: flex; align-items: center; gap: 12px; background: var(--panel-2); border: 0;
+  border-radius: 6px; padding: 12px 10px 12px 12px; margin: 0; }
+.settings-expand .chat-logo { flex: 0 0 40px; width: 40px; height: 40px; border-radius: 8px; }
+.settings-expand .chat-info { flex: 1 1 auto; min-width: 0; }
+.settings-expand .chat-label { display: none; }
+.settings-expand .chat-no { font-size: 16px; letter-spacing: .3px; }
+.settings-expand .chat-copy { flex: 0 0 auto; min-height: 34px; padding: 7px 12px; font-size: 12.5px;
+  border-radius: 6px; }
+.settings-expand .upd-tip { margin: 8px 2px 0; }
+.chev.rotate { transform: rotate(90deg); }
+
+/* 设置页里的外观分段控件同样硬朗 */
+.view-settings .seg { gap: 0; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--panel); }
+.view-settings .seg button { border: 0; border-radius: 0; min-height: 40px; background: transparent; font-size: 13px; }
+.view-settings .seg button + button { border-left: 1px solid var(--line); }
+.view-settings .seg button.active { background: var(--primary-bg); color: var(--primary-fg); }
+
+/* 日志区（内嵌 LogSection）在设置页里贴合线条 */
+.view-settings .log-section details.panel > summary { font-size: 13px; }
+.view-settings .log-section #logView { max-height: 180px; }
+
+/* ============================================================
+ * 1.0.7 检查页：与设置页一致的硬朗风格（少圆角、细线分隔）
+ * ============================================================ */
+.view-check .subtabs { gap: 0; padding: 0; border-radius: 6px; background: var(--panel); overflow: hidden; }
+.view-check .subtabs button { border-radius: 0; min-height: 42px; }
+.view-check .subtabs button + button { border-left: 1px solid var(--line); }
+.view-check .subtabs button.active { border-radius: 0; }
+
+.view-check .meta-line .more-btn { border-radius: 6px; }
+.view-check .doctype select { border-radius: 6px; background: var(--panel); }
+.view-check .panel { border-radius: 8px; padding: 14px; }
+.view-check .pick-btn { border-radius: 6px; }
+.view-check #text { border-radius: 6px; }
+.view-check .submit-row #ai { border-radius: 6px; }
+.view-check .stale-line { border-radius: 6px; }
+.view-check .notice, .view-check .err { border-radius: 6px; }
+.view-check .working-box { border-radius: 8px; }
+.view-check .working-box .bar, .view-check .working-box .bar i { border-radius: 2px; }
+.view-check .annot { border-radius: 8px; }
+.view-check .card { border-radius: 8px; }
+.view-check .summary .stat { border-radius: 6px; }
+.view-check .law-disclaimer { border-radius: 6px; }
+
+/* 关于弹层：仓库入口与社区块 */
+.about-block { margin: 0 0 10px; }
+.about-block-title { font-size: 11px; letter-spacing: 1px; color: var(--dim); font-weight: 700; margin: 0 2px 6px; }
+.about-repo { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 9px 12px;
+  background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; color: var(--fg); font-size: 13px; text-align: left; }
+.about-repo-txt { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: ui-monospace, Menlo, monospace; }
+.about-block .chat-card { display: flex; align-items: center; gap: 12px; background: var(--panel-2);
+  border: 0; border-radius: 6px; margin: 0; padding: 12px 10px 12px 12px; }
+.about-block .chat-logo { flex: 0 0 40px; width: 40px; height: 40px; border-radius: 8px; }
+.about-block .chat-info { flex: 1 1 auto; min-width: 0; }
+.about-block .chat-no { font-size: 16px; letter-spacing: .3px; }
+.about-block .chat-copy { flex: 0 0 auto; min-height: 34px; padding: 7px 12px; font-size: 12.5px; border-radius: 6px; }
+.about-block .chat-hint { margin: 6px 2px 0; }
+
+
+/* ============================================================
+ * 1.0.7 字体分工（三种，各有明确用途）
+ *   无衬线：界面、按钮、表单、导航、状态、说明（默认正文）
+ *   衬线：  正在阅读的「文稿」——原文输入框、原文标注、报告引文、关于里的应用名
+ *   花体：  仅用于品牌字/装饰性标识（关于里的 ChainCheck 英文名）
+ * 依据：墨刀 UI 字体指南（功能界面从黑体类起步）、
+ *      Appy Pie 2-Font Rule（最多两套：标题+正文；花体只做短标题）、
+ *      字由：组合一 黑体+无衬线＝UI；组合二 宋体/衬线＝长文。
+ * ============================================================ */
+:root {
+  --font-sans: -apple-system, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+  --font-serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", serif;
+  --font-script: "Ma Shan Zheng", "LXGW WenKai", "STKaiti", "KaiTi", cursive;
+}
+
+/* 界面默认：无衬线（按钮/输入/标签/说明/导航） */
+body, button, select, input, textarea { font-family: var(--font-sans); }
+
+/* 页面标题：衬线，和正文拉开层级（其他软件常见：大标题用衬线增加编辑部感） */
+.page-hd h2, .sheet-card h2, .about-name { font-family: var(--font-serif); }
+.page-hd h2 { letter-spacing: .5px; }
+
+/* 文稿阅读区：衬线，行高更大（宋体行高比黑体大） */
+#text { font-family: var(--font-serif); font-size: 15px; line-height: 1.8; }
+.annot-line .tx, ul.ev .q { font-family: var(--font-serif); }
+.report-title, .card h3 { font-family: var(--font-serif); }
+.law-disclaimer, .about-help { font-family: var(--font-serif); }
+
+/* 花体：只做品牌字，绝不用在正文和长句 */
+.about-biaoti, .brand-script { font-family: var(--font-script); font-weight: 400; letter-spacing: .5px; }
+
+/* 1.0.7 更新说明：分段 / 条目排版（手机上可读，不再糊成一段） */
+.notes-box { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px;
+  padding: 10px 12px; margin: 0 0 10px; max-height: 42vh; overflow: auto; text-align: left; }
+.notes-box .notes-h { margin: 10px 0 4px; font-size: 12.5px; font-weight: 700; color: var(--fg);
+  font-family: var(--font-serif); }
+.notes-box .notes-h:first-child { margin-top: 0; }
+.notes-box .notes-list { margin: 0 0 4px; padding-left: 1.1em; }
+.notes-box .notes-list li { font-size: 12.5px; line-height: 1.65; color: var(--fg-2); margin: 2px 0; }
+.notes-box .notes-p { margin: 4px 0; font-size: 12.5px; line-height: 1.65; color: var(--fg-2); }

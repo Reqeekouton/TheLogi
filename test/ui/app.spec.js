@@ -6,12 +6,14 @@ import App from '../../web/src/App.vue';
 import { state, LOG, log } from '../../web/src/store.js';
 import { CASES, PROMPT, LAW_PROMPT } from '../../web/src/data.js';
 import { CC } from '../../web/src/kernel.js';
-import { loadMemory, runWith, ensureLawReady } from '../../web/src/lib/session.js';
+import { loadMemory, runWith, ensureLawReady, flushTexts } from '../../web/src/lib/session.js';
 import { readModules } from '../../web/src/lib/modules.js';
 import { LAW_DISCLAIMER, LAW_LOW_CONFIDENCE, LAW_WHY_TITLE, LAW_HARD_RULE_TEXT, LAW_CLOSE_HINT } from '../../web/src/lib/lawText.js';
 import {
   currentVersionCode, checkUpdate, setManifestUrl, getManifestUrl,
+  setUpdatePrefs, getUpdatePrefs, UPDATE_FREQS,
 } from '../../web/src/lib/update.js';
+import { parseUpdateNotes } from '../../web/src/lib/updateNotes.js';
 
 if (typeof globalThis.TextDecoder === 'undefined') globalThis.TextDecoder = TextDecoder;
 if (typeof globalThis.TextEncoder === 'undefined') globalThis.TextEncoder = TextEncoder;
@@ -129,6 +131,7 @@ beforeEach(() => {
   state.update.result = null;
   state.update.checkedAt = 0;
   state.update.showBanner = false;
+  state.update.showDialog = false;
   state.update.manifestUrl = '';
   delete window.ChainBridge;
   if (typeof document !== 'undefined') document.documentElement.removeAttribute('data-theme');
@@ -151,16 +154,39 @@ describe('界面迁移到 Vue 后的功能', () => {
     expect(window.ChainKernel.VERSION).toBe(CC.VERSION);
   });
 
-  it('底部三个 Tab：检查 / 设置 / 日志，可以切换', async () => {
+  it('底部两个 Tab（检查 / 设置）+ 中间加号：可以切换，加号回检查首页', async () => {
     const w = mountApp();
-    const tabs = w.findAll('.tabbar button');
-    expect(tabs.length).toBe(3);
-    expect(tabs.some((t) => t.text().includes('报告'))).toBe(false);
-    await tabs[1].trigger('click');
+    const nav = w.find('.tabbar');
+    const tabBtns = nav.findAll('button').filter((b) => !b.classes().includes('tab-fab'));
+    expect(tabBtns.length).toBe(2);
+    expect(tabBtns.some((t) => t.text().includes('反馈'))).toBe(false);
+    await tabBtns[1].trigger('click');
     expect(state.view).toBe('settings');
-    expect(w.findAll('.tabbar button')[1].classes()).toContain('active');
-    await w.findAll('.tabbar button')[2].trigger('click');
-    expect(state.view).toBe('log');
+    expect(nav.findAll('button')[1].classes()).toContain('active');
+    /* 中间加号：回到检查首页 */
+    const fab = w.find('.tabbar .tab-fab');
+    expect(fab.exists()).toBe(true);
+    expect(nav.classes()).not.toContain('on-check');
+    state.checkTab = 'report';
+    await fab.trigger('click');
+    expect(state.view).toBe('check');
+    expect(state.checkTab).toBe('input');
+    expect(nav.classes()).toContain('on-check');
+  });
+
+  it('输入防抖：原文输入 300ms 后保存，立即 flush 也能落盘', async () => {
+    const w = mountApp();
+    state.view = 'check';
+    state.checkTab = 'input';
+    await nextTick();
+    await w.find('#text').setValue('防抖测试文本');
+    await nextTick();
+    /* 刚输入完还没到 300ms，不立刻写（减少每按键写盘）；flushTexts 立即写。 */
+    flushTexts();
+    expect(localStorage.getItem('chaincheck.text')).toBe('防抖测试文本');
+    await w.find('#text').setValue('第二次输入');
+    await sleep(380);
+    expect(localStorage.getItem('chaincheck.text')).toBe('第二次输入');
   });
 
   it('检查页里用「原文 / 结果」子 Tab 切换', async () => {
@@ -405,7 +431,8 @@ describe('界面迁移到 Vue 后的功能', () => {
     await w.find('#run').trigger('click');
     await nextTick();
     expect(log.errors).toBeGreaterThan(0);
-    await goView(w, 'log');
+    await goView(w, 'settings');
+    await w.find('#logsRow').trigger('click');
     await nextTick();
     const count = w.find('#logCount');
     expect(count.text()).toContain('错误');
@@ -416,7 +443,8 @@ describe('界面迁移到 Vue 后的功能', () => {
     const w = mountApp();
     const share = vi.fn();
     window.ChainBridge = { share, info: () => 'stub', takeCrash: () => '', saveFile: () => '' };
-    await goView(w, 'log');
+    await goView(w, 'settings');
+    await w.find('#logsRow').trigger('click');
     await w.find('#logShare').trigger('click');
     expect(share).toHaveBeenCalled();
   });
@@ -483,7 +511,8 @@ describe('界面迁移到 Vue 后的功能', () => {
     await w.find('#text').setValue('林昭今年二十六岁。他今年三十岁。');
     await w.find('#ai').trigger('click');
     await flush(100);
-    await goView(w, 'log');
+    await goView(w, 'settings');
+    await w.find('#logsRow').trigger('click');
     await w.find('#logFile').trigger('click');
     expect(saved).toBeTruthy();
     expect(saved.text).toContain('=== 链检 ChainCheck 运行日志 ===');
@@ -1000,15 +1029,18 @@ describe('1.0.4 法律条款模块（界面）', () => {
     expect(res.ir).toBe('chain-law/0.1');
   });
 
-  it('底部仍是三个 Tab，检查页仍是「原文 / 结果」两个子 Tab（法律模式不新开 Tab）', async () => {
+  it('底部是两个 Tab + 加号，检查页仍是「原文 / 结果」两个子 Tab（法律模式不新开 Tab）', async () => {
     const w = mountApp();
     await flush(10);
-    expect(w.findAll('.tabbar button').length).toBe(3);
+    const tabBtns = w.findAll('.tabbar button').filter((b) => !b.classes().includes('tab-fab'));
+    expect(tabBtns.length).toBe(2);
+    expect(w.find('.tabbar .tab-fab').exists()).toBe(true);
     expect(w.findAll('.subtabs button').length).toBe(2);
     /* 法律模式开启后也一样：不新开 Tab、不新增子 Tab。 */
     await toggleLawModule(w, true);
     await goView(w, 'check');
-    expect(w.findAll('.tabbar button').length).toBe(3);
+    const tabBtns2 = w.findAll('.tabbar button').filter((b) => !b.classes().includes('tab-fab'));
+    expect(tabBtns2.length).toBe(2);
     expect(w.findAll('.subtabs button').length).toBe(2);
   });
 
@@ -1086,8 +1118,9 @@ describe('1.0.4 法律条款模块（界面）', () => {
   it('日志导出说明补上「可能含原文片段，分享前注意」，不再只说不含 Key', async () => {
     const w = mountApp();
     await flush(10);
-    await goView(w, 'log');
-    const logHint = w.find('.view-log #logPath').text();
+    await goView(w, 'settings');
+    await w.find('#logsRow').trigger('click');
+    const logHint = w.find('#logPath').text();
     expect(logHint).toContain('原文片段');
     expect(logHint).toContain('分享前注意');
     /* 导出的日志头部也带同样的提醒（通过 ChainBridge.saveFile 拿到完整文本）。 */
@@ -1096,7 +1129,7 @@ describe('1.0.4 法律条款模块（界面）', () => {
       info: () => 'stub', share: () => {}, takeCrash: () => '',
       saveFile: (name, text) => { saved = { name, text }; return '下载/' + name; },
     };
-    await w.find('.view-log #logFile').trigger('click');
+    await w.find('#logFile').trigger('click');
     await flush(10);
     expect(saved).toBeTruthy();
     expect(saved.text).toContain('原文片段');
@@ -1138,11 +1171,87 @@ describe('1.0.4 法律条款模块（界面）', () => {
     expect(state.update.showDialog).toBe(false);
   });
 
-  it('反馈页有 QQ 群聊卡片，点「复制群号」复制群号', async () => {
+  it('更新设置：可改自动检查频率，并在设置页记住', async () => {
+    const w = mountApp();
+    await goView(w, 'settings');
+    await w.find('#updateRow').trigger('click');
+    await flush(30);
+    expect(w.find('#updateSheet').exists()).toBe(true);
+    await w.find('#updateFreq').setValue('7');
+    await nextTick();
+    expect(getUpdatePrefs().freq).toBe('7');
+    expect(JSON.parse(localStorage.getItem('chaincheck.update.v1')).freq).toBe('7');
+    /* 选项齐全：从不 / 每天 / 3 / 7 / 30 天 */
+    expect(UPDATE_FREQS.map((f) => f.value)).toEqual(['never', '1', '3', '7', '30']);
+    /* 选择「从不自动检查」后，自动检查不会再发请求。 */
+    await w.find('#updateFreq').setValue('never');
+    await nextTick();
+    const fetchMock = vi.fn(() => fakeResponse({
+      versionCode: currentVersionCode() + 1, versionName: '9.9.9-test',
+      url: 'https://example.test/x.apk',
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    await checkUpdate({ auto: true });
+    expect(fetchMock).not.toHaveBeenCalled();
+    /* 手动检查仍然可以。 */
+    await checkUpdate({ auto: false });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('更新设置：关掉弹窗开关后只出横幅，不再弹选择框', async () => {
+    const w = mountApp();
+    setManifestUrl('https://example.test/latest.json');
+    const cur = currentVersionCode();
+    vi.stubGlobal('fetch', vi.fn(() => fakeResponse({
+      versionCode: cur + 1, versionName: '9.9.9-test',
+      url: 'https://example.test/chaincheck-9.9.9-test.apk', notes: '说明',
+    })));
+    setUpdatePrefs({ notify: false });
+    await checkUpdate({ auto: false });
+    await nextTick();
+    expect(state.update.status).toBe('new');
+    expect(state.update.showDialog).toBe(false);
+    expect(w.find('#updateDialog').exists()).toBe(false);
+    expect(state.update.showBanner).toBe(true);
+    await goView(w, 'check');
+    expect(w.find('#updateBanner').exists()).toBe(true);
+    /* 重新打开开关后，新一次检查恢复弹窗。 */
+    setUpdatePrefs({ notify: true });
+    state.update.showDialog = false;
+    await checkUpdate({ auto: false });
+    await nextTick();
+    expect(state.update.showDialog).toBe(true);
+    expect(w.find('#updateDialog').exists()).toBe(true);
+  });
+
+  it('更新说明按小节拆开：标题 + 条目不糊成一长串', async () => {
+    const w = mountApp();
+    const cur = currentVersionCode();
+    setManifestUrl('https://example.test/latest.json');
+    vi.stubGlobal('fetch', vi.fn(() => fakeResponse({
+      versionCode: cur + 1, versionName: '9.9.9-test',
+      url: 'https://example.test/x.apk',
+      notes: '# 新版本\n- 第一条改动\n- 第二条改动\n\n## 修复\n- 修了一个问题\n',
+    })));
+    await checkUpdate({ auto: false });
+    await nextTick();
+    expect(w.find('#updateDialog .notes-box').exists()).toBe(true);
+    expect(w.find('#updateDialog .notes-h').text()).toContain('新版本');
+    expect(w.findAll('#updateDialog .notes-list li').length).toBe(3);
+    /* 解析器本身：标题 / 条目 / 段落分开 */
+    const r = parseUpdateNotes('# A\n- x\n- y\n普通段落');
+    expect(r.sections[0].name).toBe('A');
+    expect(r.sections[0].items.length).toBe(2);
+    expect(r.paragraphs).toContain('普通段落');
+  });
+
+  it('「关于」里有社区 QQ 群聊卡片，点「复制群号」复制群号', async () => {
     const w = mountApp();
     const writeText = vi.fn(() => Promise.resolve());
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-    await goView(w, 'log');
+    await goView(w, 'settings');
+    await w.find('#aboutRow').trigger('click');
+    await nextTick();
     expect(w.find('#chatEntry').exists()).toBe(true);
     expect(w.find('#qqGroupNo').text()).toBe('1138711118');
     await w.find('#copyGroup').trigger('click');
@@ -1226,21 +1335,136 @@ describe('1.0.4 法律条款模块（界面）', () => {
 
 
 
-  it('1.0.6 返回手势：切换页面后 popstate 回到上一页', async () => {
+  it('1.0.7 返回手势：App 返回栈——更多功能 → 返回检查首页（不靠浏览器历史）', async () => {
     const w = mountApp();
     await flush(10);
     state.view = 'check';
     state.checkTab = 'input';
     await nextTick();
-    /* 检查 → 更多功能（写历史） */
+    /* 检查 → 更多功能（压栈） */
     await w.find('#moreEntry').trigger('click');
     await nextTick();
     expect(state.view).toBe('more');
-    /* 模拟系统返回手势：浏览器 popstate，state 是「check」 */
-    const ev = new PopStateEvent('popstate', { state: { view: 'check', tab: 'input' } });
-    window.dispatchEvent(ev);
+    /* 系统返回（App 自己的返回栈）应回到检查页，不需要 popstate。 */
+    expect(window.__chainBack()).toBe(true);
     await nextTick();
     expect(state.view).toBe('check');
+    /* 再往下：检查首页没有可退的，返回 false（交给系统退出）。 */
+    expect(window.__chainBack()).toBe(false);
+  });
+
+
+
+  it('1.0.7 返回栈：设置 → 模块 返回设置；模块 → 返回更多功能；检查「结果」返回「原文」', async () => {
+    const w = mountApp();
+    await flush(10);
+    /* 检查页结果 → 返回回原文 */
+    state.view = 'check';
+    state.checkTab = 'report';
+    await nextTick();
+    expect(window.__chainBack()).toBe(true);
+    await nextTick();
+    expect(state.view).toBe('check');
+    expect(state.checkTab).toBe('input');
+    /* 设置 → 模块 → 返回到设置 */
+    state.view = 'settings';
+    await nextTick();
+    await w.find('#modulesPanel').trigger('click');
+    await nextTick();
+    expect(state.view).toBe('modules');
+    expect(state.from).toBe('settings');
+    expect(window.__chainBack()).toBe(true);
+    await nextTick();
+    expect(state.view).toBe('settings');
+    /* 更多功能 → 高级设置 → 返回更多功能 */
+    state.view = 'more';
+    await nextTick();
+    await w.find('[data-go="advanced"]').trigger('click');
+    await nextTick();
+    expect(state.view).toBe('advanced');
+    expect(window.__chainBack()).toBe(true);
+    await nextTick();
+    expect(state.view).toBe('more');
+    /* 再返回 → 检查首页 */
+    expect(window.__chainBack()).toBe(true);
+    await nextTick();
+    expect(state.view).toBe('check');
+    /* 最外层再返回 → false（交给系统退出） */
+    expect(window.__chainBack()).toBe(false);
+  });
+
+  it('1.0.7 返回手势：先关弹层（更新提示 / 关于），再退页面', async () => {
+    const w = mountApp();
+    const cur = currentVersionCode();
+    vi.stubGlobal('fetch', vi.fn(() => fakeResponse({
+      versionCode: cur + 1, versionName: '9.9.9-test',
+      url: 'https://example.test/x.apk', notes: '说明',
+    })));
+    setManifestUrl('https://example.test/latest.json');
+    await checkUpdate({ auto: false });
+    await nextTick();
+    expect(state.update.showDialog).toBe(true);
+    /* 返回手势先关掉更新弹窗，而不是退页面。 */
+    expect(window.__chainBack()).toBe(true);
+    await nextTick();
+    expect(state.update.showDialog).toBe(false);
+    expect(state.view).toBe('check');
+    /* 再返回：没有弹层了，交给页面历史（这里由原生决定），__chainBack 返回 false。 */
+    expect(window.__chainBack()).toBe(false);
+    /* 关于弹层 + 使用说明先关使用说明，再关关于。 */
+    state.view = 'settings';
+    await nextTick();
+    await w.find('#aboutRow').trigger('click');
+    await nextTick();
+    expect(w.find('#aboutSheet').exists()).toBe(true);
+    await w.find('.about-link').trigger('click');
+    await nextTick();
+    expect(w.find('.about-help').exists()).toBe(true);
+    expect(window.__chainBack()).toBe(true);
+    await nextTick();
+    expect(w.find('.about-help').exists()).toBe(false);
+    expect(w.find('#aboutSheet').exists()).toBe(true);
+    expect(window.__chainBack()).toBe(true);
+    await nextTick();
+    expect(w.find('#aboutSheet').exists()).toBe(false);
+  });
+
+  it('1.0.6 手动粘贴 IR 检查后进度条结束，不会一直显示、秒数越涨越大', async () => {
+    const w = mountApp();
+    await flush(10);
+    state.cfg.review = false;
+    await goView(w, 'advanced');
+    state.text = CASES[0].text;
+    await w.find('#ir').setValue(JSON.stringify(CASES[0].ir));
+    await w.find('#run').trigger('click');
+    await nextTick();
+    expect(state.task.active).toBe(false);
+    await goView(w, 'check');
+    state.checkTab = 'report';
+    await nextTick();
+    expect(w.find('#workingBox').exists()).toBe(false);
+  });
+
+  it('1.0.6 进度条：长时间等待后百分比封顶，不会因休眠跳到很大', async () => {
+    const { setTask, tickTaskProgress, endTask } = await import('../../web/src/lib/session.js');
+    setTask('prepare');
+    setTask('wait');
+    const t0 = state.task.phaseStartedAt;
+    tickTaskProgress(t0 + 90000);
+    expect(state.task.percent).toBeLessThanOrEqual(60);
+    /* 模拟休眠很久（比如 3 小时后回来）：还是封顶 60，不会变 100+ */
+    tickTaskProgress(t0 + 3 * 60 * 60 * 1000);
+    expect(state.task.percent).toBe(60);
+    /* 进入复核：从 85 起，按复核阶段时间慢慢到 95，不会被整次耗时顶到 95 */
+    setTask('review');
+    expect(state.task.percent).toBe(85);
+    const r0 = state.task.phaseStartedAt;
+    tickTaskProgress(r0 + 5000);
+    expect(state.task.percent).toBeLessThanOrEqual(90);
+    tickTaskProgress(r0 + 3 * 60 * 60 * 1000);
+    expect(state.task.percent).toBe(95);
+    endTask();
+    expect(state.task.active).toBe(false);
   });
 
   it('1.0.6 日志：单条附加内容有上限，不会把整段原文/提示词无限写进日志', async () => {
